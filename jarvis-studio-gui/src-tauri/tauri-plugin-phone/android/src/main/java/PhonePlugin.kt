@@ -639,26 +639,26 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     private fun configureTtsVoice() {
         val engine = tts ?: return
         try {
-            engine.language = Locale.UK
+            val marathi = Locale("mr", "IN")
+            val languageStatus = engine.isLanguageAvailable(marathi)
+            if (languageStatus >= TextToSpeech.LANG_AVAILABLE) {
+                engine.language = marathi
+            } else {
+                // Keep the Android device's configured language if Marathi voice data
+                // is not installed; never force an English voice to read Marathi text.
+                engine.language = Locale.getDefault()
+            }
             engine.setSpeechRate(0.92f)
-            engine.setPitch(0.86f)
+            engine.setPitch(0.95f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val voices = engine.voices ?: return
-                val en = voices.filter { v ->
-                    val lang = v.locale?.language ?: ""
-                    lang == "en" || lang.startsWith("en")
+                val marathiVoices = voices.filter { v ->
+                    v.locale?.language == "mr"
                 }
-                val pool = if (en.isNotEmpty()) en else voices.toList()
-                val picked = pool.firstOrNull { v ->
-                    val n = v.name.lowercase()
-                    (n.contains("male") || n.contains("daniel") || n.contains("david") || n.contains("ryan"))
-                        && !n.contains("female")
-                } ?: pool.firstOrNull { v ->
+                val picked = marathiVoices.firstOrNull { v ->
                     val n = v.name.lowercase()
                     n.contains("network") || n.contains("neural") || n.contains("enhanced")
-                } ?: pool.firstOrNull { v ->
-                    (v.locale?.country ?: "").equals("GB", ignoreCase = true)
-                } ?: pool.firstOrNull()
+                } ?: marathiVoices.firstOrNull()
                 if (picked != null) engine.voice = picked
             }
         } catch (_: Exception) {
