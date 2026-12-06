@@ -10,11 +10,11 @@
   --bg-base: #04070d;
   --bg-surface: #0e1116;
   --bg-elevated: #151a21;
-  --accent: #e32636; /* JARVIS Iron Man red */
-  --accent-soft: #ffd166;
+  --accent: #9b1c2b; /* JARVIS dark crimson identity */
+  --accent-soft: #d86a75;
   /* Derived, not fixed: a literal here stayed cyan while --accent changed. */
   --accent-dim: color-mix(in srgb, var(--accent) 70%, #04070d);
-  --accent-amber: #ffb648; /* warm "speaking" accent */
+  --accent-amber: #c94a56; /* restrained crimson speaking accent */
   --text-pri: #e8edf2;
   --text-sec: #9ba6b2;
   --text-muted: #67717c;
