@@ -1,0 +1,58 @@
+name: JARVIS Personal Edition — Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - jarvis-personal-edition
+    paths:
+      - "jarvis-studio-gui/**"
+      - ".github/workflows/jarvis-android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64-debug-apk:
+    name: Build Android APK (ARM64)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: jarvis-studio-gui
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: jarvis-studio-gui/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Rust and Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, wasm32-unknown-unknown
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Build ARM64 Android debug APK
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: npx tauri android build --debug --apk --target aarch64
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-personal-edition-arm64-debug
+          path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
