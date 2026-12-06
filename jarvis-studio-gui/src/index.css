@@ -10,8 +10,8 @@
   --bg-base: #04070d;
   --bg-surface: #0e1116;
   --bg-elevated: #151a21;
-  --accent: #00e5ff; /* JARVIS cyan */
-  --accent-soft: #6fe9ff;
+  --accent: #e32636; /* JARVIS Iron Man red */
+  --accent-soft: #ffd166;
   /* Derived, not fixed: a literal here stayed cyan while --accent changed. */
   --accent-dim: color-mix(in srgb, var(--accent) 70%, #04070d);
   --accent-amber: #ffb648; /* warm "speaking" accent */
@@ -74,7 +74,7 @@
   --color-danger-soft: #ff97a3;
   --color-success: #4ade9b;
   --color-warn: #ffb648;
-  --on-accent: #03121a; /* text on a solid accent fill */
+  --on-accent: #180608; /* text on a solid accent fill */
 
   --elev-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --elev-2: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -116,7 +116,7 @@ html.app-mobile #root {
       color-mix(in srgb, var(--accent) 12%, transparent),
       transparent 70%
     ),
-    radial-gradient(45% 40% at 100% 100%, rgba(0, 140, 200, 0.1), transparent 70%),
+    radial-gradient(45% 40% at 100% 100%, rgba(190, 25, 35, 0.1), transparent 70%),
     radial-gradient(
       50% 45% at 0% 90%,
       color-mix(in srgb, var(--accent) 6%, transparent),
