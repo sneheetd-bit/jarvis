@@ -26,7 +26,7 @@ export const DEFAULT_TELEMETRY = {
 
 /* Default colours — recoloured per-user by hudConfig in App.jsx */
 export const DEFAULT_DIRECTION = {
-  accent: "#00e5ff",
-  accent2: "#6fe9ff",
-  rgb: [0, 229, 255],
+  accent: "#e32636",
+  accent2: "#ffd166",
+  rgb: [227, 38, 54],
 };
