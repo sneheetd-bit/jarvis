@@ -56,3 +56,5 @@ jobs:
           path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
+
+# Build trigger refresh: request an ARM64 debug APK for the Personal Edition branch.
