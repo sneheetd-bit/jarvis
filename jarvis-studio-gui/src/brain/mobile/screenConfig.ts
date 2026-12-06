@@ -65,9 +65,9 @@ export const SCREEN_PRESETS: Record<string, ScreenLook> = {
 };
 // The look before anything is changed (the store keeps only what was changed).
 export const DEFAULT_LOOK: ScreenLook & { density: string } = {
-  accent: "#e32636",
-  accent2: "#ffd166",
-  rgb: [227, 38, 54],
+  accent: "#9b1c2b",
+  accent2: "#d86a75",
+  rgb: [155, 28, 43],
   background: "3d",
   density: "normal",
   ...SCREEN_PRESETS.modern,
