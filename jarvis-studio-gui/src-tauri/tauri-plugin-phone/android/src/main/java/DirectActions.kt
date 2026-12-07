@@ -665,11 +665,22 @@ internal object DirectActions {
         }
     }
 
+    /**
+     * Resolve a country only from telephony's network/SIM identity. The device display
+     * locale is not reliable evidence of the phone number's country (e.g. English (US)
+     * on an Indian phone with no SIM); guessing can open a stranger's WhatsApp chat.
+     */
+    internal fun whatsappCountryIso(networkCountryIso: String?, simCountryIso: String?): String? =
+        listOf(networkCountryIso, simCountryIso)
+            .firstOrNull { !it.isNullOrBlank() }
+            ?.uppercase(Locale.ROOT)
+
     /** The number as WhatsApp's click-to-chat wants it: country code + digits, no "+". */
     private fun internationalDigits(ctx: Context, number: String): String? {
         val tm = ctx.getSystemService(TelephonyManager::class.java)
-        val iso = listOf(tm?.networkCountryIso, tm?.simCountryIso, Locale.getDefault().country)
-            .firstOrNull { !it.isNullOrBlank() }?.uppercase(Locale.ROOT)
+        val iso = whatsappCountryIso(tm?.networkCountryIso, tm?.simCountryIso)
+        // If telephony cannot establish a country, accept only an explicitly international
+        // number. Never infer a recipient's country from the phone's UI language/locale.
         val e164 = iso?.let { PhoneNumberUtils.formatNumberToE164(number, it) }
             ?: number.trim().takeIf { it.startsWith("+") }
         return e164?.filter { it.isDigit() }?.takeIf { it.length >= 8 }
