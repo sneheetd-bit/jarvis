@@ -46,14 +46,14 @@ internal object UpdateManifest {
         val uri = URI(url)
         uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 && uri.userInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null &&
-            uri.path.startsWith("/AnaaySampat/jarvis/releases/tag/") && !uri.path.contains("..")
+            uri.path.startsWith("/sneheetd-bit/jarvis/releases/tag/") && !uri.path.contains("..")
     }.getOrDefault(false)
 
     fun assetUrl(url: String, tag: String): Boolean = runCatching {
         val uri = URI(url)
         uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 && uri.userInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null &&
-            uri.path.startsWith("/AnaaySampat/jarvis/releases/download/$tag/") &&
+            uri.path.startsWith("/sneheetd-bit/jarvis/releases/download/$tag/") &&
             uri.path.substringAfterLast('/').isNotBlank() && !uri.path.contains("..")
     }.getOrDefault(false)
 
