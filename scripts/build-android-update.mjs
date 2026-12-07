@@ -7,7 +7,7 @@ import { dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const repo = "https://github.com/AnaaySampat/jarvis";
+const repo = "https://github.com/sneheetd-bit/jarvis";
 
 export async function verifyPublishedOrder(manifest, getJson) {
   let signingAnchor = null;
