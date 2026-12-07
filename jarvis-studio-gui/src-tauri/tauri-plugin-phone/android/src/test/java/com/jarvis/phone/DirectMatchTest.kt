@@ -129,4 +129,14 @@ class DirectMatchTest {
         assertFalse(DirectMatch.titleMatches("Alice", "Al"))
         assertFalse(DirectMatch.titleMatches("Mom", ""))
     }
+    @Test
+    fun whatsappCountryUsesOnlyTelephonyEvidence() {
+        assertEquals("IN", DirectActions.whatsappCountryIso("in", "us"))
+        assertEquals("US", DirectActions.whatsappCountryIso(null, "us"))
+        assertEquals("GB", DirectActions.whatsappCountryIso("gb", null))
+        assertEquals(null, DirectActions.whatsappCountryIso(null, null))
+        // A device UI locale is deliberately not an input: with no SIM/network country,
+        // WhatsApp must reject local-format numbers instead of guessing a recipient.
+    }
+
 }
