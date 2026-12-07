@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Shared, deliberately strict boundary for data supplied by GitHub releases. */
 internal object UpdateManifest {
-    const val REPO = "https://github.com/AnaaySampat/jarvis"
+    const val REPO = "https://github.com/sneheetd-bit/jarvis"
     private val versionPattern = Regex("^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")
 
     data class ApkIdentity(val packageId: String, val versionName: String, val versionCode: Long, val minSdk: Int, val signers: Set<String>)
