@@ -1698,7 +1698,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             fun finish(approved: Boolean) {
                 if (answered) return
                 answered = true
-                val token = if (approved) nativeTaskApprovals.issue(taskId, goal) else null
+                val token = if (approved) nativeTaskApprovals.issue(taskId, goal, risk) else null
                 invoke.resolve(
                     if (token != null) result(true, "Task approved on this device.").apply {
                         put("approvalToken", token)
@@ -1744,7 +1744,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         // Boolean is never trusted as proof of user consent.
         val risk = classifyGoalRisk(goal)
         val approved = if (risk == "R2") {
-            nativeTaskApprovals.consume(args.approvalToken, taskId, goal)
+            nativeTaskApprovals.consume(args.approvalToken, taskId, goal, risk)
         } else false
         if (risk == "R2" && !approved) {
             invoke.resolve(result(false, "This task needs fresh native approval.").apply {
