@@ -43,6 +43,7 @@ describe("onDispatched", () => {
       const operatorStart = vi.fn(async () => ({ ok: false, error: "native_outcome_unknown", summary: "No start receipt." }));
       const finishTask = vi.fn();
       deps.platform.phone = { isEnabled: async () => true, beginTask: async () => ({ ok: true, summary: "Journaled." }),
+        requestTaskApproval: async () => ({ ok: false, summary: "No approval requested in this test." }),
         operatorStart, finishTask,
         operatorStatus: async () => ({ ok: true, done: true, result: { ok: true, summary: "Existing task completed.",
           error: null, needsApproval: false, acted: true, findings: [], verificationReceipt: `aura.verify.v1:model:${"a".repeat(64)}` } }),
@@ -71,6 +72,7 @@ describe("onDispatched", () => {
             acted: true, findings: [], verificationReceipt: `aura.verify.v1:model:${"a".repeat(64)}` } }
         : { ok: true, done: false, steps: [] });
       deps.platform.phone = { isEnabled: async () => true, beginTask: async () => ({ ok: true, summary: "Journaled." }),
+        requestTaskApproval: async () => ({ ok: false, summary: "No approval requested in this test." }),
         operatorStart: async () => ({ ok: true, summary: "Started." }), finishTask: vi.fn(), operatorStatus };
       let settled = false;
       const pending = dispatch({ type: "phone_task", goal: "Open Settings" }, deps).finally(() => { settled = true; });
