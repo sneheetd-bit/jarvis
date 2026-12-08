@@ -171,3 +171,23 @@ The following paths were inspected after the initial manifest review. These are 
 5. Rebuild the merged manifest, run the full test and release gates, inspect the APK and signer, then test on the user's phone.
 
 No application source, manifest permission, signing key or release workflow was changed by this follow-up. It records verified call paths and the safe order for implementation; it is not a security fix or a new APK.
+
+
+## Build artifact inspection (2026-12-08)
+
+Downloaded and inspected the GitHub Actions artifact from workflow run `47874024218` (artifact ID `16084631576`), produced from commit `b3ee6b9858cd3df581551cdcc647283b63698fb4`.
+
+- Artifact name: `jarvis-personal-edition-arm64-debug`
+- APK entry: `universal/debug/app-universal-debug.apk`
+- APK size: 218,526,691 bytes
+- APK SHA-256: `5e57a89b0290d145829add0daa774ffa31d29d7bff62a906697755e275ce8f32`
+- Package: `com.jarvis.app`
+- Version: `3.1.0` (versionCode `3010001`)
+- minSdk: `24`; targetSdk: `36`; compileSdk: `36`
+- Manifest: `android:debuggable=true`, `allowBackup=false`, `usesCleartextTraffic=true`
+- Native library payload includes `lib/arm64-v8a/libjarvis_studio_gui_lib.so`, so the ARM64 native binary is present.
+- The APK contains an APK Signature Scheme v2 signing block. Its embedded signer certificate identifies as `C=US, O=Android, CN=Android Debug`, SHA-256 fingerprint `F9:EF:69:CB:BE:0F:72:69:05:46:A7:D0:F9:E7:2A:4C:B8:2A:75:5B:2E:34:A8:89:6A:4E:47:07:F8:D4:D9:E4`.
+
+The certificate was extracted from the v2 signing block; the official Android `apksigner verify` tool was not available in this environment, so this is not a full cryptographic APK-signature verification. The package metadata and manifest flags were read from the APK itself.
+
+**Conclusion:** this exact artifact is a debug build and must not be treated as a public release or a trusted update candidate. It is not the controlled release-signed build described by the release workflow. Do not ask the user to bypass Play Protect to install it. No APK was installed on a device during this inspection.
