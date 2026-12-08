@@ -130,3 +130,44 @@ No source code or manifest permission was deleted in this pass. Removing capabil
 ## Implementation completion gate
 
 Before changing manifests: trace every permission to call sites and UI entry points; implement replacement intents/pickers; add first-run and just-in-time disclosures; update privacy policy and retention behavior; run release gates; inspect the final merged manifest and APK/AAB; verify signing continuity; and run device tests. Only then request Play review or Play Protect appeal if the warning remains after policy alignment.
+
+
+## Source-to-capability trace follow-up (2026-12-08)
+
+The following paths were inspected after the initial manifest review. These are source-level observations, not proof of exploitability on a running device.
+
+### A. Native phone command surface
+
+- `jarvis-studio-gui/src-tauri/capabilities/phone-main-only.json` grants `phone:default` to `main` and `*`. The wildcard is documented as necessary for Android's single WebView label behavior, but it means the main Android WebView receives the plugin's complete default command set.
+- `jarvis-studio-gui/src-tauri/tauri-plugin-phone/permissions/default.toml` includes direct actuator commands (`tap`, `tap_xy`, `set_text`, `type_text`), `operator_start`, `tv_shell`, secret-store commands and other device capabilities.
+- `tauri-plugin-phone/src/commands.rs` registers these as callable Tauri commands. The Rust wrappers are pass-throughs; meaningful authorization must therefore be enforced in the native implementation, not assumed from the wrapper.
+- `PhonePlugin.kt`'s `operatorStart` recalculates the task risk and rejects an R2 task when `args.consent` is false. When true, it passes that boolean to `NativeOperator.start`. This is a useful native risk re-check, but the approval evidence is still a Boolean supplied by the WebView; there is no native confirmation UI in this path.
+
+**Remediation direction:** retain the native risk re-check, but replace trust in the WebView Boolean with a native, task-bound confirmation for consequential actions. Bind the approval to the exact task ID, normalized goal, risk classification and a short expiry; consume it once. Do not let a stale approval authorize a later or edited task. Apply the same principle to direct communications and any other side-effect command whose current approval is only a JavaScript dialog.
+
+### B. Paired-TV shell boundary
+
+- `tauri-plugin-phone/permissions/default.toml` includes `allow-tv-shell`.
+- `tauri-plugin-phone/src/commands.rs` exposes `tv_shell(host, command)`.
+- `TvAdb.kt` validates the target address and rejects blank or oversized commands, then passes the command string to the paired TV's ADB shell. It does not parse the command into a fixed operation set.
+- `brain/remote/tv.ts` currently builds TV operations from typed actions and uses shell quoting for dynamic text. That is a good application-level discipline, but it is not a native security boundary while the raw shell command remains callable from the WebView.
+
+**Remediation direction:** replace the raw native shell entry point with a typed TV operation API (or enforce an equivalent native command grammar). Keep the current read-back verification and the TV's on-device ADB pairing prompt. Add tests for every supported TV action and hostile text inputs before removing the legacy path. Do not simply delete `tv_shell` before the typed replacement is complete, because the current TV feature depends on it.
+
+### C. SMS, calls and contacts
+
+- `DirectActions.kt` requests `SEND_SMS` and can send directly through `SmsManager` when granted; if unavailable or denied, it falls back to `ACTION_SENDTO` and asks the user to tap Send.
+- The call path uses `ACTION_CALL` when `CALL_PHONE` is granted; otherwise it falls back to `ACTION_DIAL` and asks the user to tap Call.
+- Contact resolution currently asks for `READ_CONTACTS` before looking up a named contact.
+
+**Remediation direction:** make the user-mediated Messages and Dialer flows the default distribution path, and retain direct SMS/call only in a separately justified distribution variant if eligibility is established. Evaluate the Android Contacts Picker before removing broad contact access. Add regression tests for contact matching, emergency numbers, and honest "typed but not sent" / "dialer opened" results.
+
+### D. Safe implementation order
+
+1. Add native, one-time, task-bound confirmation and tests for R2 operator tasks.
+2. Inventory every direct side-effect command (SMS, call, WhatsApp, notification replies, TV shell, file writes and settings changes) and give each a native authorization rule.
+3. Introduce typed TV operations and migrate the brain to them; only then remove raw `tv_shell` exposure.
+4. Make SMS/call distribution behavior user-mediated by default; preserve contact resolution through a system picker where feasible.
+5. Rebuild the merged manifest, run the full test and release gates, inspect the APK and signer, then test on the user's phone.
+
+No application source, manifest permission, signing key or release workflow was changed by this follow-up. It records verified call paths and the safe order for implementation; it is not a security fix or a new APK.
