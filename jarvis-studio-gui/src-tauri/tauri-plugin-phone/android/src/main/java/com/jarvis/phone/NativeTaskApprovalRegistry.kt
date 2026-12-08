@@ -17,6 +17,7 @@ internal class NativeTaskApprovalRegistry(
     private data class Approval(
         val taskId: String,
         val goal: String,
+        val risk: String,
         val expiresAtMs: Long,
     )
 
@@ -27,10 +28,10 @@ internal class NativeTaskApprovalRegistry(
     }
 
     @Synchronized
-    fun issue(taskId: String, goal: String, nowMs: Long = System.currentTimeMillis()): String? {
+    fun issue(taskId: String, goal: String, risk: String = "R2", nowMs: Long = monotonicNowMs()): String? {
         val normalizedTaskId = taskId.trim()
         val normalizedGoal = goal.trim()
-        if (normalizedTaskId.isEmpty() || normalizedGoal.isEmpty()) return null
+        if (normalizedTaskId.isEmpty() || normalizedGoal.isEmpty() || risk != "R2") return null
 
         purgeExpired(nowMs)
         // A new request invalidates any older approval for the same task.
@@ -42,24 +43,27 @@ internal class NativeTaskApprovalRegistry(
         approvals[token] = Approval(
             taskId = normalizedTaskId,
             goal = normalizedGoal,
+            risk = risk,
             expiresAtMs = nowMs + ttlMs,
         )
         return token
     }
 
     @Synchronized
-    fun consume(token: String, taskId: String, goal: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun consume(token: String, taskId: String, goal: String, risk: String = "R2", nowMs: Long = monotonicNowMs()): Boolean {
         if (token.isBlank()) return false
         // Remove before validation so every token can be attempted only once.
         val approval = approvals.remove(token) ?: return false
         if (nowMs >= approval.expiresAtMs) return false
-        return approval.taskId == taskId.trim() && approval.goal == goal.trim()
+        return approval.taskId == taskId.trim() && approval.goal == goal.trim() && approval.risk == risk
     }
 
     @Synchronized
     fun invalidateTask(taskId: String) {
         approvals.entries.removeAll { it.value.taskId == taskId.trim() }
     }
+
+    private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
 
     @Synchronized
     private fun purgeExpired(nowMs: Long) {
