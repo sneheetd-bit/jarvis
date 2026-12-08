@@ -1712,9 +1712,9 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             val dialog = android.app.AlertDialog.Builder(activity)
                 .setTitle("Approve this JARVIS task?")
                 .setMessage(
-                    "This task may send, share, post, or contact someone outside JARVIS. " +
-                        "Review the exact request before continuing.\n\nTask:\n$goal\n\n" +
-                        "Approval applies only to this task and expires in 60 seconds."
+                    "Risk level: R2 — external side effect. This task may send, share, post, " +
+                        "or contact someone outside JARVIS. Review the exact request before continuing.\n\n" +
+                        "Task:\n$goal\n\nApproval applies only to this task and expires in 60 seconds."
                 )
                 .setNegativeButton("Deny") { _, _ -> finish(false) }
                 .setPositiveButton("Approve task") { _, _ -> finish(true) }
