@@ -220,11 +220,17 @@ internal class ScheduleRoutinesArgs {
 }
 
 @InvokeArg
+internal class NativeTaskApprovalArgs {
+    var taskId: String = ""
+    var goal: String = ""
+}
+
+@InvokeArg
 internal class OperatorStartArgs {
     var taskId: String = ""
     var goal: String = ""
-    /** The user approved an R2 (external side effect) goal up front. */
-    var consent: Boolean = false
+    /** Opaque, one-shot token issued only after native Android confirmation. */
+    var approvalToken: String = ""
     /** Resolved model routes from the brain; see NativeOperator.RouteSpec. */
     var routesJson: String = ""
     /** The user wants to end up in the driven app (media, an open chat) — don't
@@ -532,6 +538,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
     private val autonomyDao by lazy { AutonomyTaskDatabase.get(activity).tasks() }
+    private val nativeTaskApprovals by lazy { NativeTaskApprovalRegistry() }
     private val deviceIdentity by lazy { DeviceIdentityManager(activity.applicationContext) }
     private val secureSecrets by lazy { SecureSecretStore(activity.applicationContext) }
     private val tvAdb by lazy { TvAdb(activity.applicationContext) }
@@ -1666,6 +1673,60 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     // task and polls its progress; it never has to be awake for the task to finish.
 
     @Command
+    fun operatorRequestApproval(invoke: Invoke) {
+        val args = invoke.parseArgs(NativeTaskApprovalArgs::class.java)
+        val taskId = TaskJournalPayloadPolicy.safeId(args.taskId)
+        val goal = TaskJournalPayloadPolicy.safeText(args.goal, 2_000, allowEmpty = false)
+        if (taskId == null || goal == null) {
+            invoke.resolve(result(false, "A valid task id and goal are required."))
+            return
+        }
+        val risk = classifyGoalRisk(goal)
+        if (risk != "R2") {
+            invoke.resolve(result(false, "Native approval is only issued for R2 tasks.").apply {
+                put("error", "approval_not_required")
+                put("risk", risk)
+            })
+            return
+        }
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) {
+                invoke.resolve(result(false, "The approval screen is unavailable.").apply { put("error", "approval_unavailable") })
+                return@runOnUiThread
+            }
+            var answered = false
+            fun finish(approved: Boolean) {
+                if (answered) return
+                answered = true
+                val token = if (approved) nativeTaskApprovals.issue(taskId, goal) else null
+                invoke.resolve(
+                    if (token != null) result(true, "Task approved on this device.").apply {
+                        put("approvalToken", token)
+                        put("taskId", taskId)
+                        put("risk", risk)
+                    } else result(false, if (approved) "Approval could not be issued." else "Task approval was denied.").apply {
+                        put("error", if (approved) "approval_unavailable" else "approval_denied")
+                    },
+                )
+            }
+            val displayGoal = if (goal.length > 1_200) goal.take(1_200) + "…" else goal
+            val dialog = android.app.AlertDialog.Builder(activity)
+                .setTitle("Approve this JARVIS task?")
+                .setMessage(
+                    "This task may send, share, post, or contact someone outside JARVIS. " +
+                        "Review the exact request before continuing.\n\nTask:\n$displayGoal\n\n" +
+                        "Approval applies only to this task and expires in 60 seconds."
+                )
+                .setNegativeButton("Deny") { _, _ -> finish(false) }
+                .setPositiveButton("Approve task") { _, _ -> finish(true) }
+                .setOnCancelListener { finish(false) }
+                .create()
+            dialog.setOnDismissListener { finish(false) }
+            dialog.show()
+        }
+    }
+
+    @Command
     fun operatorStart(invoke: Invoke) {
         val args = invoke.parseArgs(OperatorStartArgs::class.java)
         val taskId = TaskJournalPayloadPolicy.safeId(args.taskId)
@@ -1680,11 +1741,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             })
             return
         }
-        // Consent for an external side effect (send, share, post, call) has to be taken
-        // NOW, while JARVIS is on screen — mid-task, its UI is behind the driven app.
+        // R2 approval must originate from the native confirmation dialog. A WebView
+        // Boolean is never trusted as proof of user consent.
         val risk = classifyGoalRisk(goal)
-        if (risk == "R2" && !args.consent) {
-            invoke.resolve(result(false, "This task has an external side effect and needs approval first.").apply {
+        val approved = if (risk == "R2") {
+            nativeTaskApprovals.consume(args.approvalToken, taskId, goal)
+        } else false
+        if (risk == "R2" && !approved) {
+            invoke.resolve(result(false, "This task needs fresh native approval.").apply {
                 put("error", "needs_consent")
                 put("needsConsent", true)
                 put("risk", risk)
@@ -1703,7 +1767,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 return@launchCommand
             }
             val error = NativeOperator.start(
-                activity, autonomyDao, taskId, goal, args.consent && risk == "R2", routes, args.stayInApp,
+                activity, autonomyDao, taskId, goal, approved && risk == "R2", routes, args.stayInApp,
             )
             invoke.resolve(
                 if (error == null) result(true, "Phone task started.")
