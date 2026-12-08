@@ -3,6 +3,7 @@ package com.jarvis.phone
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,6 +65,13 @@ class NativeTaskApprovalRegistryTest {
         assertNotEquals(first, second)
         assertFalse(registry.consume(first, "task-1", "Goal A", nowMs = 1_002L))
         assertTrue(registry.consume(second, "task-1", "Goal B", nowMs = 1_002L))
+    }
+
+    @Test
+    fun expiryOverflowFailsClosed() {
+        val registry = NativeTaskApprovalRegistry(ttlMs = 60_000L)
+
+        assertNull(registry.issue("task-1", "Send message", nowMs = Long.MAX_VALUE - 10L))
     }
 
     @Test
