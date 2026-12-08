@@ -81,12 +81,19 @@ export interface NativeBench {
   retryAfterMs: number | null;
 }
 
+export interface NativeTaskApprovalResult {
+  ok: boolean;
+  summary: string;
+  error?: string;
+  approvalToken?: string;
+  needsConsent?: boolean;
+}
+
 export interface OperatorStartResult {
   ok: boolean;
   summary: string;
   /** e.g. accessibility_disabled, needs_consent, no_routes, operator_busy */
   error?: string;
-  /** The goal has an external side effect (R2) and the user hasn't approved it yet. */
   needsConsent?: boolean;
 }
 
@@ -112,11 +119,13 @@ export interface OperatorStatus {
 export interface PhoneController {
   /** Is the JARVIS AccessibilityService enabled in system Settings? */
   isEnabled(): Promise<boolean>;
+  /** Ask for a task-bound approval using a native Android confirmation dialog. */
+  requestTaskApproval(spec: { taskId: string; goal: string }): Promise<NativeTaskApprovalResult>;
   /** Start the native operator on a journal task begun with beginTask. */
   operatorStart(spec: {
     taskId: string;
     goal: string;
-    consent: boolean;
+    approvalToken?: string;
     routesJson: string;
     /** Leave the user in the driven app on success instead of returning to JARVIS. */
     stayInApp: boolean;
