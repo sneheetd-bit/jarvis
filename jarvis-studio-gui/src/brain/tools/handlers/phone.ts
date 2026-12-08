@@ -158,38 +158,31 @@ export async function runPhone(
     return end(result);
   };
 
-  // ── Consent is taken UP FRONT, not mid-task ────────────────────────────────
-  // From the moment the task starts, JARVIS's own UI is behind WhatsApp/Chrome/…,
-  // so a mid-task prompt is a question nobody sees. Native decides whether the goal
-  // needs it (an external side effect — send, share, post, call); we ask now, while
-  // the user is still looking at JARVIS and has just said what they want.
+  // Native owns the approval UI. A WebView callback or Boolean must never stand in
+  // for a user's explicit confirmation of an external side effect.
   const routesJson = JSON.stringify(routes);
   let started = await phone.operatorStart({
     taskId,
     goal: g,
-    consent: false,
     routesJson,
     stayInApp,
   });
   if (started.needsConsent) {
-    const decision = deps.authorizePhoneAction
-      ? await deps.authorizePhoneAction({
-          taskId,
-          risk: "R2",
-          action: "task",
-          target: g.slice(0, 240),
-          reason: `run this on your phone: ${g.slice(0, 160)}`,
-          untrustedScreenText: "",
-        })
-      : "deny";
-    if (decision === "deny") {
+    const approval = await phone.requestTaskApproval({ taskId, goal: g });
+    if (!approval.ok || !approval.approvalToken) {
       return giveUp({
         ok: false,
-        summary: "I didn't run that, sir — you didn't approve it.",
-        error: "approval_denied",
+        summary: approval.summary || "I didn't run that because native approval was not granted.",
+        error: approval.error || "approval_denied",
       });
     }
-    started = await phone.operatorStart({ taskId, goal: g, consent: true, routesJson, stayInApp });
+    started = await phone.operatorStart({
+      taskId,
+      goal: g,
+      approvalToken: approval.approvalToken,
+      routesJson,
+      stayInApp,
+    });
   }
   // A lost start acknowledgement must not mark a potentially running task failed.
   // Poll the existing task identity; never submit a second operator_start.
