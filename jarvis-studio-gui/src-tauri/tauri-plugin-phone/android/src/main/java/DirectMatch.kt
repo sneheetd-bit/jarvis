@@ -15,11 +15,12 @@ internal object DirectMatch {
      * signal (e.g. an English-US phone can be used in India without a SIM).
      * Return null when neither telephony source provides a valid ISO-3166 alpha-2 code.
      */
+    private val ISO_COUNTRY_CODES = Locale.getISOCountries().toSet()
+
     fun phoneNumberRegion(networkIso: String?, simIso: String?): String? =
         listOf(networkIso, simIso)
-            .firstOrNull { !it.isNullOrBlank() && it.trim().matches(Regex("[A-Za-z]{2}")) }
-            ?.trim()
-            ?.uppercase(Locale.ROOT)
+            .mapNotNull { it?.trim()?.uppercase(Locale.ROOT) }
+            .firstOrNull { it in ISO_COUNTRY_CODES }
 
     /** One phone row from ContactsContract. */
     data class PhoneRow(
