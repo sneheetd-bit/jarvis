@@ -668,8 +668,10 @@ internal object DirectActions {
     /** The number as WhatsApp's click-to-chat wants it: country code + digits, no "+". */
     private fun internationalDigits(ctx: Context, number: String): String? {
         val tm = ctx.getSystemService(TelephonyManager::class.java)
-        val iso = listOf(tm?.networkCountryIso, tm?.simCountryIso, Locale.getDefault().country)
-            .firstOrNull { !it.isNullOrBlank() }?.uppercase(Locale.ROOT)
+        // Do not infer a dialling region from Locale.getDefault(): the UI language/region
+        // can differ from the user's country, especially on no-SIM devices. If Android
+        // cannot provide a telephony region, require an explicitly international (+...) number.
+        val iso = DirectMatch.phoneNumberRegion(tm?.networkCountryIso, tm?.simCountryIso)
         val e164 = iso?.let { PhoneNumberUtils.formatNumberToE164(number, it) }
             ?: number.trim().takeIf { it.startsWith("+") }
         return e164?.filter { it.isDigit() }?.takeIf { it.length >= 8 }

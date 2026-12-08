@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, jarvis-personal-edition, security/whatsapp-country-resolution]
   pull_request:
     branches: [main, dev]
 

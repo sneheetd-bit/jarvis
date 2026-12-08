@@ -25,14 +25,14 @@ test("duplicate feature IDs and mismatched release notes block publishing", () =
   assert.throws(() => createManifest(config, { ...notes, versionName: "2.5.0" }, Buffer.from("apk"), inspected));
 });
 test("build numbers exceed legacy APKs and explicit published RC codes", async () => {
-  const releases = [{ tag_name: "v2.5.6-rc.1", assets: [{ name: "android-update.json", browser_download_url: "https://github.com/AnaaySampat/jarvis/releases/download/v2.5.6-rc.1/android-update.json" }] }];
+  const releases = [{ tag_name: "v2.5.6-rc.1", assets: [{ name: "android-update.json", browser_download_url: "https://github.com/sneheetd-bit/jarvis/releases/download/v2.5.6-rc.1/android-update.json" }] }];
   const get = async (url) => url.startsWith("https://api.github.com/") ? releases : { versionCode: 2005008 };
   await assert.rejects(verifyPublishedOrder({ versionCode: 2005007 }, get), /must exceed/);
   await verifyPublishedOrder({ versionCode: 2005009 }, get);
   await assert.rejects(verifyPublishedOrder({ versionCode: 2005006 }, async () => [{ tag_name: "v2.5.6-rc.1", assets: [] }]), /must exceed/);
 });
 test("publishing chooses a trusted APK as the signing anchor and requires a verified signer", async () => {
-  const url = "https://github.com/AnaaySampat/jarvis/releases/download/v2.5.0/JARVIS-v2.5.0-arm64.apk";
+  const url = "https://github.com/sneheetd-bit/jarvis/releases/download/v2.5.0/JARVIS-v2.5.0-arm64.apk";
   const result = await verifyPublishedOrder({ versionCode: 2005007 }, async () => [{ tag_name: "v2.5.0", assets: [{ name: "JARVIS-v2.5.0-arm64.apk", browser_download_url: url }] }]);
   assert.equal(result, url);
   assert.equal(signerDigest(`Signer #1 certificate SHA-256 digest: ${"a".repeat(64)}`), "a".repeat(64));

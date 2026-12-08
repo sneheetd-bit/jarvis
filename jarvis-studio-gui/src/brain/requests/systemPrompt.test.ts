@@ -16,6 +16,7 @@ describe("buildSystemPrompt", () => {
     );
     // The day is part of the shared prefix, before the facts.
     expect(none).toMatch(/TODAY\n[^\n]+\.$/);
+    expect(none).toContain("Marathi (mr-IN) is JARVIS’s primary response language.");
   });
 
   it("states what is paired before anything that changes per request", () => {
