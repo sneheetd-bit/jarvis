@@ -28,6 +28,15 @@ class NativeTaskApprovalRegistryTest {
     }
 
     @Test
+    fun approvalIsBoundToRiskLevelAndOnlyR2CanBeIssued() {
+        val registry = NativeTaskApprovalRegistry()
+        val token = registry.issue("task-1", "Send this exact message", risk = "R2", nowMs = 1_000L)!!
+
+        assertFalse(registry.consume(token, "task-1", "Send this exact message", risk = "R1", nowMs = 1_001L))
+        assertFalse(registry.issue("task-2", "Open Settings", risk = "R1", nowMs = 1_002L) != null)
+    }
+
+    @Test
     fun approvalExpiresAtItsDeadline() {
         val registry = NativeTaskApprovalRegistry(ttlMs = 500L)
         val token = registry.issue("task-1", "Send this exact message", nowMs = 1_000L)!!
