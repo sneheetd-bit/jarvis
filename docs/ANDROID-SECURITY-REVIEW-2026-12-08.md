@@ -83,3 +83,50 @@ The user's priority is Full JARVIS with intended functionality preserved. Preser
 - Policy-compliant architecture plan: pending.
 - Binary analysis and signer verification: pending.
 - New release build and device testing: not performed.
+
+
+## Permission-to-feature inventory (follow-up, 2026-12-08)
+
+This inventory is based on the two checked-in Android manifests. It is not yet the final merged-manifest output from a reproducible Gradle build, so transitive library permissions may still be missing.
+
+| Permission / capability | Source purpose documented in code | Review disposition |
+|---|---|---|
+| INTERNET | Networked AI/provider and paired-PC functions | Core; retain with endpoint/TLS and WebView-origin restrictions review. |
+| RECORD_AUDIO | Push-to-talk and wake-word capture | Core voice feature; request only on activation, show persistent OS foreground notification while background mic is active, provide obvious stop. |
+| CAMERA | QR pairing and gesture-camera service | Feature-scoped; request only when scanning/gesture camera is invoked. Verify gesture camera is genuinely user initiated. |
+| SYSTEM_ALERT_WINDOW | Floating STOP fallback when accessibility overlay unavailable | High impact; investigate replacing with notification action / in-app persistent control. |
+| MODIFY_AUDIO_SETTINGS | Audio behavior | Verify each call site and whether platform media APIs suffice. |
+| FOREGROUND_SERVICE and microphone/camera/specialUse types | Long-running voice, gesture-camera and user-requested task supervision | Retain only with Android-version-specific declarations and demonstrable user-visible ongoing work; validate special-use subtype and Play declaration. |
+| VIBRATE | Wake-word acknowledgement | Low risk; retain if cue remains. |
+| SET_ALARM | Send alarm/timer intents to user's Clock app | Narrow feature permission; retain if still used with documented public intents. |
+| SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM | Exact scheduled JARVIS routines | Policy-sensitive; verify exact-alarm eligibility and user-facing core use. Prefer inexact alarms when exact timing is not essential. |
+| READ_CALENDAR / WRITE_CALENDAR | Read/add calendar events; insert-picker fallback exists | Prefer ACTION_INSERT / system picker and scoped access; justify any remaining request at point of use. |
+| POST_NOTIFICATIONS | Ongoing service and user-facing alerts | Request in context; required for transparent foreground/background activity on modern Android. |
+| REQUEST_INSTALL_PACKAGES | In-app app-update installer | High-risk/restricted; investigate Play in-app updates or user-mediated system installer. Do not request unless distribution eligibility is confirmed. |
+| RECEIVE_BOOT_COMPLETED | Restore routine/time-zone/arrival handling | Verify every boot receiver behavior; defer work and avoid restarting sensitive services automatically. |
+| ACCESS_NETWORK_STATE | Arrival routine checks gateway/subnet | Retain only if this routine remains; document network metadata use. |
+| READ_CONTACTS | Resolve contact names for user-requested calls/messages | Prefer Android Contacts Picker / ACTION_PICK to avoid broad contact access. |
+| SEND_SMS | Send SMS directly after confirmation | High-risk/restricted; prefer ACTION_SENDTO with prefilled message in Messages. Remove direct send unless app qualifies under Play SMS policy. |
+| CALL_PHONE | Directly place calls after confirmation | Prefer ACTION_DIAL so user confirms in dialer; remove direct-call permission unless essential and policy-eligible. |
+| ACCESS_NOTIFICATION_POLICY | Change DND / silent mode | Special access; use system settings panel and user-controlled toggle; verify necessity and never change silently. |
+| WRITE_SETTINGS | Brightness / auto-rotate | Special access; use Settings panels or explicit user-mediated controls where possible. |
+| BIND_ACCESSIBILITY_SERVICE | Read UI tree, screenshots, gestures and cross-app automation | Major Play policy blocker for current autonomous-agent purpose. Do not mislabel as disability accessibility tool. Re-architect autonomous control away from Accessibility API for Play distribution. |
+| BIND_NOTIFICATION_LISTENER_SERVICE | Read notifications and send replies through notification actions; WhatsApp inbox integration | Sensitive access; make optional, disclose exactly what is read and why, filter locally, avoid retention, provide immediate disable. Verify distribution eligibility. |
+| Special-use foreground service | Persistent user-requested automation with Pause/Stop | Validate Android 14+ special-use FGS eligibility and Play declaration. Notification/stop controls alone do not establish eligibility. |
+
+## Highest-priority architecture decisions
+
+1. **Accessibility automation:** The present code is not suitable for claiming Google Play compliance as a general autonomous assistant. Current Play guidance prohibits Accessibility API use by apps that autonomously initiate, plan and execute actions/decisions, and says general assistants/automation tools are ineligible to self-designate as accessibility tools. Do not add `isAccessibilityTool=true` to bypass this.
+2. **SMS and calls:** Replace direct `SEND_SMS` and `CALL_PHONE` paths with user-mediated Messages and Dialer intents where feasible.
+3. **Contacts and calendar:** Prefer system pickers and insert flows over full database permissions.
+4. **Notification access:** Keep as a separately enabled optional capability with upfront disclosure, local filtering, short-lived processing and a visible off switch. Verify Play Protect eligibility before sideload distribution.
+5. **Package installation:** Remove `REQUEST_INSTALL_PACKAGES` from a Play-distributed build unless the app meets a permitted exception. Prefer Play-managed updates.
+6. **Overlay and exact alarms:** Re-evaluate whether STOP can be surfaced as an ongoing notification action; limit exact alarms to user-scheduled time-critical routines.
+
+## Work deliberately not performed
+
+No source code or manifest permission was deleted in this pass. Removing capabilities without tracing every call site and testing fallback paths would silently break the requested Full JARVIS experience. No new APK was built, no signing key was created or changed, no Play Protect bypass was attempted, and no Play Console submission or appeal was made.
+
+## Implementation completion gate
+
+Before changing manifests: trace every permission to call sites and UI entry points; implement replacement intents/pickers; add first-run and just-in-time disclosures; update privacy policy and retention behavior; run release gates; inspect the final merged manifest and APK/AAB; verify signing continuity; and run device tests. Only then request Play review or Play Protect appeal if the warning remains after policy alignment.
