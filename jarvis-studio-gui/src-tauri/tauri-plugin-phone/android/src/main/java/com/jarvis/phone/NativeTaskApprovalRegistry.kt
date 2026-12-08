@@ -33,13 +33,14 @@ internal class NativeTaskApprovalRegistry(
         val normalizedGoal = goal.trim()
         if (normalizedTaskId.isEmpty() || normalizedGoal.isEmpty() || risk != "R2") return null
 
+        if (nowMs > Long.MAX_VALUE - ttlMs) return null
         purgeExpired(nowMs)
         // A new request invalidates any older approval for the same task.
         approvals.entries.removeAll { it.value.taskId == normalizedTaskId }
         if (approvals.size >= MAX_PENDING) return null
 
         val tokenBytes = ByteArray(TOKEN_BYTES).also(random::nextBytes)
-        val token = tokenBytes.joinToString("") { "%02x".format(it) }
+        val token = tokenBytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
         approvals[token] = Approval(
             taskId = normalizedTaskId,
             goal = normalizedGoal,
