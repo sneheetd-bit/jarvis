@@ -1709,12 +1709,11 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                     },
                 )
             }
-            val displayGoal = if (goal.length > 1_200) goal.take(1_200) + "…" else goal
             val dialog = android.app.AlertDialog.Builder(activity)
                 .setTitle("Approve this JARVIS task?")
                 .setMessage(
                     "This task may send, share, post, or contact someone outside JARVIS. " +
-                        "Review the exact request before continuing.\n\nTask:\n$displayGoal\n\n" +
+                        "Review the exact request before continuing.\n\nTask:\n$goal\n\n" +
                         "Approval applies only to this task and expires in 60 seconds."
                 )
                 .setNegativeButton("Deny") { _, _ -> finish(false) }
