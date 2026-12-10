@@ -208,3 +208,8 @@ The development branch now adds:
 - Corrected Kotlin shell-quote regression expectations for POSIX single-quote escaping.
 
 **Verification status:** source changes are committed, and the bridge/permission files have been re-fetched from the branch. GitHub reports zero check runs and zero commit statuses for the current head; the CI workflow is enabled, but no test/build result is available. The Kotlin, Rust, TypeScript, Android emulator, and physical-device tests remain unexecuted. Do not merge, publish, or install an APK on the strength of this checkpoint.
+
+
+### Approval request journal binding (2026-12-11)
+
+The native approval request now reads the Room task journal before showing the confirmation dialog. It refuses to display the prompt or issue a token unless the exact task ID exists, the task is still in an active non-cancelled state, the stored goal exactly matches the requested goal, and the stored risk is R2. This narrows the approval surface to a real active task rather than allowing a WebView caller to prompt for arbitrary task IDs/goals. The subsequent operator start still independently validates the task journal and consumes the one-time token. This source change has not yet been compiled or tested.
