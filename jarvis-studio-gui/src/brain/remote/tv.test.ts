@@ -61,12 +61,12 @@ function legacyCommand(request: TvOperationRequest): string {
   switch (request.operation) {
     case "probe": return "echo ok";
     case "read_network_interfaces": return "ip -o link";
-    case "read_focused_window": return "dumpsys window";
+    case "read_focused_window": return "dumpsys window | grep mCurrentFocus";
     case "list_installed_packages": return "pm list packages";
     case "read_media_sessions": return "dumpsys media_session";
     case "read_volume": return "media volume --stream 3 --get";
     case "read_mute_state": return "dumpsys audio";
-    case "read_wakefulness": return "dumpsys power";
+    case "read_wakefulness": return "dumpsys power | grep mWakefulness=";
     case "set_volume": return `media volume --stream 3 --set ${request.value}`;
     case "send_key": return `input keyevent ${request.value}`;
     case "read_app_process": return `pidof ${request.packageName}`;
