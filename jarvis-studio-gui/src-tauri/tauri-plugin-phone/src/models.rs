@@ -337,8 +337,9 @@ pub struct OperatorStartRequest {
     #[serde(rename = "taskId")]
     pub task_id: String,
     pub goal: String,
-    #[serde(default)]
-    pub consent: bool,
+    /// Opaque, one-shot token from the native R2 approval dialog.
+    #[serde(rename = "approvalToken", default)]
+    pub approval_token: String,
     /// Resolved model routes (url + auth headers + wire format); memory-only natively.
     #[serde(rename = "routesJson")]
     pub routes_json: String,
