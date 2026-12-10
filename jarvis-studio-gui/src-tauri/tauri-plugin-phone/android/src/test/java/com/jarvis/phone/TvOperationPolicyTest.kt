@@ -38,6 +38,33 @@ class TvOperationPolicyTest {
         assertNull(valid("launch_media_link", service = "unknown", contentId = "12345678"))
     }
 
+    @Test fun mediaLinksPreservePlaybackSemanticsAndRejectInvalidArguments() {
+        val youtube = TvOperationPolicy.validate(
+            TvOperationPolicy.Request("launch_media_link", value = 90, service = "youtube", contentId = "abcdefghijk"),
+        )
+        assertEquals(
+            "am start -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=abcdefghijk&t=90s' com.google.android.youtube.tv",
+            youtube?.command,
+        )
+        assertNull(TvOperationPolicy.validate(
+            TvOperationPolicy.Request("launch_media_link", value = 86401, service = "youtube", contentId = "abcdefghijk"),
+        ))
+
+        val netflix = TvOperationPolicy.validate(
+            TvOperationPolicy.Request("launch_media_link", service = "netflix", contentId = "12345678", contentKind = "watch"),
+        )
+        assertEquals(
+            "am start -a android.intent.action.VIEW -d 'https://www.netflix.com/watch/12345678' -f 0x30000000 -e source 30 -n com.netflix.ninja/.MainActivity",
+            netflix?.command,
+        )
+        assertNull(TvOperationPolicy.validate(
+            TvOperationPolicy.Request("launch_media_link", service = "netflix", contentId = "12345678"),
+        ))
+        assertNull(TvOperationPolicy.validate(
+            TvOperationPolicy.Request("launch_media_link", service = "netflix", contentId = "12345678", contentKind = "unknown"),
+        ))
+    }
+
     @Test fun unknownOperationsAreRejected() {
         assertNull(valid("shell", text = "echo ok"))
         assertNull(valid("arbitrary_command", text = "id"))
