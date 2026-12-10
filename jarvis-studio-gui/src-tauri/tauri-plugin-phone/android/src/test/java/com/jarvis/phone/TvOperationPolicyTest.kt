@@ -24,6 +24,24 @@ class TvOperationPolicyTest {
         assertNull(valid("read_app_process", packageName = "com.example\$(id)"))
     }
 
+    @Test fun typedControllerFallbackOperationsAreClosedAndFixed() {
+        assertEquals(
+            "monkey -p com.example.player -c android.intent.category.LEANBACK_LAUNCHER 1",
+            command("launch_app_leanback", packageName = "com.example.player"),
+        )
+        assertEquals(
+            "monkey -p com.example.player -c android.intent.category.LAUNCHER 1",
+            command("launch_app_launcher", packageName = "com.example.player"),
+        )
+        assertEquals("cmd media_session dispatch play-pause", command("dispatch_play_pause"))
+        assertEquals("cmd media_session dispatch next", command("dispatch_next"))
+        assertEquals("cmd media_session dispatch previous", command("dispatch_previous"))
+        assertEquals("cmd media_session dispatch mute", command("dispatch_mute"))
+        assertEquals("cmd audio set-volume-mute 3 toggle", command("audio_mute_toggle"))
+        assertNull(valid("launch_app_launcher", packageName = "com.example;reboot"))
+        assertNull(valid("dispatch_play_pause", text = "reboot"))
+    }
+
     @Test fun textRejectsShellSyntaxAndBoundsLength() {
         assertNotNull(valid("type_text", text = "hello world"))
         assertNull(valid("type_text", text = "hello; reboot"))
