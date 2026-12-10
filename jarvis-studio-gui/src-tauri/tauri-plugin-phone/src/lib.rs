@@ -91,6 +91,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::task_finish,
             commands::task_cancel,
             commands::task_status,
+            commands::operator_request_approval,
             commands::operator_start,
             commands::operator_status,
             commands::config_secret_set,
