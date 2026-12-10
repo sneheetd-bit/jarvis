@@ -258,6 +258,11 @@ internal class ConfigSecretSetArgs {
 
 @InvokeArg
 @InvokeArg
+internal class TvCaptureArgs {
+    var host: String = ""
+}
+
+@InvokeArg
 internal class TvOperationArgs {
     var host: String = ""
     var operation: String = ""
@@ -1307,7 +1312,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     /** A screenshot of the TV (TvAdb.capture), for tv_control look / task. */
     @Command
     fun tvCapture(invoke: Invoke) {
-        val args = invoke.parseArgs(TvShellArgs::class.java)
+        val args = invoke.parseArgs(TvCaptureArgs::class.java)
         autonomyScope.launch {
             val c = tvAdb.capture(args.host)
             invoke.resolve(JSObject().apply {
