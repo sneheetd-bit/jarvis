@@ -145,7 +145,6 @@ phone_command!(operator_status(task_id: String, since: i32) -> serde_json::Value
 phone_command!(config_secret_set(name: String, value: String) -> ActionResponse, ConfigSecretSetRequest);
 phone_command!(config_secret_get(name: String) -> ConfigSecretResponse, ConfigSecretNameRequest);
 phone_command!(config_secret_delete(name: String) -> ActionResponse, ConfigSecretNameRequest);
-phone_command!(tv_shell(host: String, command: String) -> serde_json::Value, TvShellRequest);
 phone_command!(tv_operation(host: String, operation: String, value: i32, text: String, package_name: String, service: String, content_id: String, content_kind: String) -> serde_json::Value, TvOperationRequest);
 phone_command!(wol_send(mac: String, near: String) -> ActionResponse, WolSendRequest);
 phone_command!(tv_capture(host: String) -> serde_json::Value, TvCaptureRequest);
