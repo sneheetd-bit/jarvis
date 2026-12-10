@@ -60,6 +60,7 @@ class TvOperationPolicyTest {
 
     @Test fun textRejectsShellSyntaxAndBoundsLength() {
         assertNotNull(valid("type_text", text = "hello world"))
+        assertNotNull(valid("type_text", text = "don't \"stop\""))
         assertNull(valid("type_text", text = "hello; reboot"))
         assertNull(valid("type_text", text = "hello\nreboot"))
         assertNull(valid("type_text", text = "x".repeat(121)))
