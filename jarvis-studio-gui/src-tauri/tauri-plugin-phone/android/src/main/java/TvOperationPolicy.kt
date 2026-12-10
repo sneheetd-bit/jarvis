@@ -69,6 +69,13 @@ internal object TvOperationPolicy {
                     !safeTextChars.matches(normalized)) return null
                 "input text ${quoteShell(normalized.replace(" ", "%s"))}"
             }
+            "search_youtube" -> {
+                val query = request.text.trim()
+                if (request.service != "youtube" || query.isEmpty() || query.length > 200 ||
+                    query.any { it.isISOControl() } || !safeTextChars.matches(query)) return null
+                val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+                "am start -a android.intent.action.VIEW -d ${quoteShell("https://www.youtube.com/results?search_query=$encoded")} com.google.android.youtube.tv"
+            }
             "launch_media_link" -> when (request.service) {
                 "youtube" -> {
                     if (!youtubeId.matches(request.contentId) || request.value !in 0..86400 || request.contentKind.isNotEmpty()) return null
