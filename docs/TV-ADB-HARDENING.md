@@ -104,3 +104,21 @@ The raw shell string is no longer accepted from the WebView; each operation has 
 native implementation and argument validation; every operation and rejection case has
 tests; repository-wide search confirms no legacy callers; CI passes on the exact PR head;
 and real-device TV regression testing succeeds.
+
+## Implementation update — 2026-12-10
+
+The typed operation path is now wired through the native plugin boundary:
+- Android exposes `tvOperation` and constructs a `TvOperationPolicy.Request`.
+- Rust/Tauri exposes `tv_operation`, with a structured request model and desktop-unavailable fallback.
+- The command is registered in the plugin handler and has an explicit generated permission plus a default capability entry.
+
+This is bridge integration only. The TypeScript `Tv` controller still uses its injected raw-shell callback, including command families not yet represented by the current native policy. The legacy `tv_shell(host, command)` command and `TvAdb.shell()` remain active. Therefore the raw-shell trust boundary is still open, and this update does not claim a security fix.
+
+Before migration:
+1. Expand the typed catalogue to cover all existing TV behaviors, including safe fallbacks and media links with their required metadata.
+2. Adapt output parsing in TypeScript where existing shell pipelines previously filtered output.
+3. Migrate every production caller and add bridge/serialization tests.
+4. Verify Kotlin and Rust compilation, unit tests, and the full CI workflow on the exact PR head.
+5. Only then remove the raw shell command and its capability.
+
+No test execution, CI verification, or TV-device validation is claimed for this bridge-only change.
