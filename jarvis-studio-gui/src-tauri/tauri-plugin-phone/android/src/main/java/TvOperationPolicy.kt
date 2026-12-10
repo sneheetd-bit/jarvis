@@ -48,9 +48,21 @@ internal object TvOperationPolicy {
             }
             "launch_app" -> {
                 if (!packageId.matches(request.packageName)) return null
-                // Launcher category is fixed; caller cannot inject an arbitrary flag.
                 "monkey -p ${request.packageName} -c android.intent.category.LEANBACK_LAUNCHER 1"
             }
+            "launch_app_leanback" -> {
+                if (!packageId.matches(request.packageName)) return null
+                "monkey -p ${request.packageName} -c android.intent.category.LEANBACK_LAUNCHER 1"
+            }
+            "launch_app_launcher" -> {
+                if (!packageId.matches(request.packageName)) return null
+                "monkey -p ${request.packageName} -c android.intent.category.LAUNCHER 1"
+            }
+            "dispatch_play_pause" -> "cmd media_session dispatch play-pause"
+            "dispatch_next" -> "cmd media_session dispatch next"
+            "dispatch_previous" -> "cmd media_session dispatch previous"
+            "dispatch_mute" -> "cmd media_session dispatch mute"
+            "audio_mute_toggle" -> "cmd audio set-volume-mute 3 toggle"
             "type_text" -> {
                 val normalized = request.text.replace(Regex("\\s+"), " ").trim()
                 if (request.text.any { it.isISOControl() } || normalized.isEmpty() || normalized.length > 120 ||
@@ -77,7 +89,7 @@ internal object TvOperationPolicy {
     internal fun quoteShell(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     private val ALLOWED_KEYS = setOf(
-        3, 4, 19, 20, 21, 22, 23, 24, 25, 82, 85, 86, 87, 88, 91,  KEY_WAKEUP, KEY_SLEEP,
+        3, 4, 19, 20, 21, 22, 23, 24, 25, 82, 85, 86, 87, 88, 89, 90, 91, 126, 127, 164, 166, 167, 175, 176, 178, KEY_WAKEUP, KEY_SLEEP,
     )
 
     private const val KEY_WAKEUP = 224
