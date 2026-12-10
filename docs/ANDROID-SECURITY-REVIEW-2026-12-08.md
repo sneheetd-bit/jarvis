@@ -201,6 +201,7 @@ The development branch now adds:
 
 - `NativeTaskApprovalRequest` with explicit `taskId` serialization and `goal` payload.
 - Rust `operator_request_approval` command wrapper and plugin invoke-handler registration.
+- `operator_start` now accepts the optional `approvalToken` sent by the frontend, defaults the first (not-yet-approved) attempt to an empty token, and forwards the exact token through the Rust/mobile request model. Removed a stale required `consent` argument that the current frontend does not send.
 - Android mobile binding to the native `operatorRequestApproval` handler.
 - Desktop fallback returning `not_on_device`.
 - Generated allow/deny permission entries and the default allow capability.
