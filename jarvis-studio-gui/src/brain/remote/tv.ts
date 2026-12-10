@@ -22,7 +22,7 @@ import { inTauri, resilientFetch } from "../tools/httpClient";
 import { webSearch, type HttpToolCtx } from "../tools/http";
 
 export interface ShellReply {
-  /** The command ran on the TV (says nothing about whether it did what was meant). */
+  /** The fixed native operation ran on the TV (says nothing about whether it did what was meant). */
   ok: boolean;
   output: string;
   exitCode: number;
@@ -44,7 +44,7 @@ export type TvOperationName =
   | "set_volume" | "send_key" | "read_app_process" | "launch_app_leanback"
   | "launch_app_launcher" | "type_text" | "launch_media_link" | "search_youtube"
   | "dispatch_play_pause" | "dispatch_next" | "dispatch_previous" | "dispatch_mute"
-  | "audio_mute_toggle";
+  | "audio_mute_toggle" | "dispatch_legacy_play_pause" | "dispatch_legacy_next" | "dispatch_legacy_previous";
 export type TvShell = ((request: TvOperationRequest) => Promise<ShellReply>) & {
   /** Set once the TV's MAC is known: switch it on when it's fully off (wakeTv). */
   wake?: () => Promise<ToolResult | null>;
@@ -206,7 +206,7 @@ export interface TvWakeOpts {
 }
 
 /**
- * The TV's shell. `host` may list several addresses for the same TV — its address on
+ * The TV's typed operation bridge. `host` may list several addresses for the same TV — its address on
  * the home Wi-Fi, and its Tailscale address for when the phone is on another router's
  * network. Each is tried in turn when the last couldn't be reached; the one that
  * answered goes first next time, so a network change costs one connect timeout, once.
@@ -812,7 +812,8 @@ export class Tv {
       const what = cur?.state === 3 ? "pause" : "play";
       return this.playback(what);
     }
-    const dispatched = await this.op("dispatch_play_pause");
+    let dispatched = await this.op("dispatch_play_pause");
+    if (dispatched.exitCode !== 0) dispatched = await this.op("dispatch_legacy_play_pause");
     if (dispatched.exitCode !== 0) await this.sh("send_key", { value: 85 });
     return {
       ok: true,
@@ -821,7 +822,8 @@ export class Tv {
   }
 
   async next(): Promise<ToolResult> {
-    const dispatched = await this.op("dispatch_next");
+    let dispatched = await this.op("dispatch_next");
+    if (dispatched.exitCode !== 0) dispatched = await this.op("dispatch_legacy_next");
     if (dispatched.exitCode !== 0) await this.sh("send_key", { value: 87 });
     const pkg = await this.focusedPackage();
     const label = APP_NAMES[pkg] ?? "the TV";
@@ -829,7 +831,8 @@ export class Tv {
   }
 
   async previous(): Promise<ToolResult> {
-    const dispatched = await this.op("dispatch_previous");
+    let dispatched = await this.op("dispatch_previous");
+    if (dispatched.exitCode !== 0) dispatched = await this.op("dispatch_legacy_previous");
     if (dispatched.exitCode !== 0) await this.sh("send_key", { value: 88 });
     const pkg = await this.focusedPackage();
     const label = APP_NAMES[pkg] ?? "the TV";
@@ -1053,7 +1056,8 @@ export class Tv {
 
   private async muted(): Promise<boolean | null> {
     const out = await this.sh("read_mute_state");
-    const m = /Muted:\s*(true|false)/.exec(out);
+    const musicStream = out.split(/- STREAM_MUSIC:/)[1]?.split(/- STREAM_/)[0] ?? out;
+    const m = /Muted:\s*(true|false)/.exec(musicStream);
     return m ? m[1] === "true" : null;
   }
 
