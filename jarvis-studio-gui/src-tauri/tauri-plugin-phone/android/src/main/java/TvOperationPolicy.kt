@@ -14,6 +14,7 @@ internal object TvOperationPolicy {
         val packageName: String = "",
         val service: String = "",
         val contentId: String = "",
+        val contentKind: String = "",
     )
 
     data class Validated(val command: String)
@@ -58,12 +59,12 @@ internal object TvOperationPolicy {
             }
             "launch_media_link" -> when (request.service) {
                 "youtube" -> {
-                    if (!youtubeId.matches(request.contentId)) return null
-                    "am start -a android.intent.action.VIEW -d ${quoteShell("https://www.youtube.com/watch?v=${request.contentId}")} com.google.android.youtube.tv"
+                    if (!youtubeId.matches(request.contentId) || request.value !in 0..86400 || request.contentKind.isNotEmpty()) return null
+                    "am start -a android.intent.action.VIEW -d ${quoteShell("https://www.youtube.com/watch?v=${request.contentId}" + if (request.value >= 5) "&t=${request.value}s" else "")} com.google.android.youtube.tv"
                 }
                 "netflix" -> {
-                    if (!netflixId.matches(request.contentId)) return null
-                    "am start -a android.intent.action.VIEW -d ${quoteShell("https://www.netflix.com/title/${request.contentId}")} -f 0x30000000 -n com.netflix.ninja/.MainActivity"
+                    if (!netflixId.matches(request.contentId) || request.value != 0 || request.contentKind !in setOf("watch", "title")) return null
+                    "am start -a android.intent.action.VIEW -d ${quoteShell("https://www.netflix.com/${request.contentKind}/${request.contentId}")} -f 0x30000000 -e source 30 -n com.netflix.ninja/.MainActivity"
                 }
                 else -> return null
             }
