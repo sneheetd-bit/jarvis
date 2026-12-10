@@ -180,6 +180,9 @@ impl<R: Runtime> Phone<R> {
     unavailable_command!(task_checkpoint(TaskCheckpointRequest));
     unavailable_command!(task_finish(TaskFinishRequest));
     unavailable_command!(task_cancel(TaskIdRequest));
+    pub fn operator_request_approval(&self, _p: NativeTaskApprovalRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Native task approval is only available on Android.", "error": "not_on_device" }))
+    }
     pub fn operator_start(&self, _p: OperatorStartRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "On-phone control is only available on Android.", "error": "not_on_device" }))
     }
