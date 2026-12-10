@@ -42,6 +42,16 @@ class TvOperationPolicyTest {
         assertNull(valid("dispatch_play_pause", text = "reboot"))
     }
 
+    @Test fun youtubeSearchIsEncodedAndBounded() {
+        assertEquals(
+            "am start -a android.intent.action.VIEW -d 'https://www.youtube.com/results?search_query=red+velvet+cake' com.google.android.youtube.tv",
+            command("search_youtube", text = "red velvet cake", service = "youtube"),
+        )
+        assertNull(valid("search_youtube", text = "x".repeat(201), service = "youtube"))
+        assertNull(valid("search_youtube", text = "hello; reboot", service = "youtube"))
+        assertNull(valid("search_youtube", text = "hello", service = "netflix"))
+    }
+
     @Test fun textRejectsShellSyntaxAndBoundsLength() {
         assertNotNull(valid("type_text", text = "hello world"))
         assertNull(valid("type_text", text = "hello; reboot"))
@@ -88,8 +98,17 @@ class TvOperationPolicyTest {
         assertNull(valid("arbitrary_command", text = "id"))
     }
 
-    private fun command(operation: String, value: Int = 0) =
-        TvOperationPolicy.validate(TvOperationPolicy.Request(operation, value = value))!!.command
+    private fun command(
+        operation: String,
+        value: Int = 0,
+        text: String = "",
+        packageName: String = "",
+        service: String = "",
+        contentId: String = "",
+        contentKind: String = "",
+    ) = TvOperationPolicy.validate(
+        TvOperationPolicy.Request(operation, value, text, packageName, service, contentId, contentKind),
+    )!!.command
 
     private fun valid(
         operation: String,
