@@ -59,8 +59,11 @@ internal object TvOperationPolicy {
                 "monkey -p ${request.packageName} -c android.intent.category.LAUNCHER 1"
             }
             "dispatch_play_pause" -> "cmd media_session dispatch play-pause"
+            "dispatch_legacy_play_pause" -> "media dispatch play-pause"
             "dispatch_next" -> "cmd media_session dispatch next"
+            "dispatch_legacy_next" -> "media dispatch next"
             "dispatch_previous" -> "cmd media_session dispatch previous"
+            "dispatch_legacy_previous" -> "media dispatch previous"
             "dispatch_mute" -> "cmd media_session dispatch mute"
             "audio_mute_toggle" -> "cmd audio set-volume-mute 3 toggle"
             "type_text" -> {
@@ -72,7 +75,7 @@ internal object TvOperationPolicy {
             "search_youtube" -> {
                 val query = request.text.trim()
                 if (request.service != "youtube" || query.isEmpty() || query.length > 200 ||
-                    query.any { it.isISOControl() } || !safeTextChars.matches(query)) return null
+                    query.any { it.isISOControl() }) return null
                 val encoded = java.net.URLEncoder.encode(query, "UTF-8")
                 "am start -a android.intent.action.VIEW -d ${quoteShell("https://www.youtube.com/results?search_query=$encoded")} com.google.android.youtube.tv"
             }
