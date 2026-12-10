@@ -211,3 +211,20 @@ The legacy `tv_shell` Rust/Kotlin command and its capability have intentionally 
 been deleted. That removal requires a complete repository-wide production-caller audit
 and successful checks on this exact PR head. Until then the old native endpoint remains
 a separate legacy attack surface even though the migrated controller no longer calls it.
+
+
+### CI recheck — 2026-12-11
+
+The CI workflow is enabled and includes both `workflow_dispatch` and a push trigger
+for `security/native-task-approval`. The Actions run list still shows only the old
+queued run `48118188996`, targeting stale commit
+`f84f5fce700fbf16d5b10bb18c5bcce3178407ba`; there is no run for the current PR head
+`140cb1457950c00ac13ddab78d8a9dfe34821393`. The available GitHub connection can read
+workflow state but does not expose a workflow-dispatch or cancellation action here.
+Therefore the exact current head remains unverified. A maintainer must use Actions →
+CI → Run workflow on `security/native-task-approval`, then wait for all jobs to finish.
+
+The draft PR remains open. Do not merge, produce a release APK, or claim the TV security
+boundary is fully closed until CI passes, a repository-wide caller audit is complete,
+the legacy raw-shell command and capability are removed, and real-TV regression testing
+succeeds.
