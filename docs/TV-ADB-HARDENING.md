@@ -218,8 +218,7 @@ a separate legacy attack surface even though the migrated controller no longer c
 The CI workflow is enabled and includes both `workflow_dispatch` and a push trigger
 for `security/native-task-approval`. The Actions run list still shows only the old
 queued run `48118188996`, targeting stale commit
-`f84f5fce700fbf16d5b10bb18c5bcce3178407ba`; there is no run for the current PR head
-`140cb1457950c00ac13ddab78d8a9dfe34821393`. The available GitHub connection can read
+`f84f5fce700fbf16d5b10bb18c5bcce3178407ba`; there is no run for the latest PR head at the time of this recheck. The available GitHub connection can read
 workflow state but does not expose a workflow-dispatch or cancellation action here.
 Therefore the exact current head remains unverified. A maintainer must use Actions →
 CI → Run workflow on `security/native-task-approval`, then wait for all jobs to finish.
