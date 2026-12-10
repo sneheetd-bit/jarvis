@@ -271,6 +271,7 @@ internal class TvOperationArgs {
     var packageName: String = ""
     var service: String = ""
     var contentId: String = ""
+    var contentKind: String = ""
 }
 
 @InvokeArg
@@ -1302,6 +1303,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 packageName = args.packageName,
                 service = args.service,
                 contentId = args.contentId,
+                contentKind = args.contentKind,
             )
             val r = tvAdb.operation(args.host, request)
             invoke.resolve(JSObject().apply {
