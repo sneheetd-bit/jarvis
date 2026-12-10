@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main, dev]
+    branches: [main, dev, security/native-task-approval]
   pull_request:
     branches: [main, dev]
 
