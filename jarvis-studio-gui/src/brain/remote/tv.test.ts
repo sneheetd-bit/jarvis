@@ -777,7 +777,8 @@ describe("send this to the TV (cast)", () => {
     const sent: string[] = [];
     let oks = 0;
     let links = 0;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       sent.push(command);
       const reply = (output: string) => ({ ok: true, output, exitCode: 0, summary: "" });
       if (command.startsWith("am start")) links++;
