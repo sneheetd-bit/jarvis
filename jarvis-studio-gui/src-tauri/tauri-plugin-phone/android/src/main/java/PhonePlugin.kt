@@ -1270,22 +1270,6 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** One shell command on the user's TV over network ADB (see TvAdb). `ok` means the
-     *  command ran; whether it did what was meant is for the caller to read back. */
-    @Command
-    fun tvShell(invoke: Invoke) {
-        val args = invoke.parseArgs(TvShellArgs::class.java)
-        autonomyScope.launch {
-            val r = tvAdb.shell(args.host, args.command)
-            invoke.resolve(JSObject().apply {
-                put("ok", r.ok)
-                put("output", r.output)
-                put("exitCode", r.exitCode)
-                put("summary", r.summary)
-            })
-        }
-    }
-
     /** Execute a closed native TV operation; no WebView-supplied shell text crosses this boundary. */
     @Command
     fun tvOperation(invoke: Invoke) {
