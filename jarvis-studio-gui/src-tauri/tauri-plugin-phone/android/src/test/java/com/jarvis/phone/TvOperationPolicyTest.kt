@@ -66,6 +66,11 @@ class TvOperationPolicyTest {
         assertNull(valid("type_text", text = "x".repeat(121)))
     }
 
+    @Test fun shellQuotingEscapesEmbeddedSingleQuotes() {
+        assertEquals("'don'\\''t'", TvOperationPolicy.quoteShell("don't"))
+        assertEquals("input text 'don'\\''t%sstay'", command("type_text", text = "don't stay"))
+    }
+
     @Test fun mediaLinksRequireKnownServiceAndValidIds() {
         assertNotNull(valid("launch_media_link", service = "youtube", contentId = "abcdefghijk"))
         assertNull(valid("launch_media_link", service = "youtube", contentId = "abc;reboot"))
