@@ -263,6 +263,17 @@ internal class TvShellArgs {
 }
 
 @InvokeArg
+internal class TvOperationArgs {
+    var host: String = ""
+    var operation: String = ""
+    var value: Int = 0
+    var text: String = ""
+    var packageName: String = ""
+    var service: String = ""
+    var contentId: String = ""
+}
+
+@InvokeArg
 internal class ArrivalSyncArgs {
     var namesJson: String = "[]"
 }
@@ -1270,6 +1281,29 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(TvShellArgs::class.java)
         autonomyScope.launch {
             val r = tvAdb.shell(args.host, args.command)
+            invoke.resolve(JSObject().apply {
+                put("ok", r.ok)
+                put("output", r.output)
+                put("exitCode", r.exitCode)
+                put("summary", r.summary)
+            })
+        }
+    }
+
+    /** Execute a closed native TV operation; no WebView-supplied shell text crosses this boundary. */
+    @Command
+    fun tvOperation(invoke: Invoke) {
+        val args = invoke.parseArgs(TvOperationArgs::class.java)
+        autonomyScope.launch {
+            val request = TvOperationPolicy.Request(
+                operation = args.operation,
+                value = args.value,
+                text = args.text,
+                packageName = args.packageName,
+                service = args.service,
+                contentId = args.contentId,
+            )
+            val r = tvAdb.operation(args.host, request)
             invoke.resolve(JSObject().apply {
                 put("ok", r.ok)
                 put("output", r.output)
