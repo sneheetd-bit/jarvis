@@ -95,6 +95,7 @@ impl<R: Runtime> Phone<R> {
     mobile_command!(task_finish(payload: TaskFinishRequest) -> ActionResponse, "taskFinish");
     mobile_command!(task_cancel(payload: TaskIdRequest) -> ActionResponse, "taskCancel");
     mobile_command!(task_status(payload: TaskIdRequest) -> TaskStatusResponse, "taskStatus");
+    mobile_command!(operator_request_approval(payload: NativeTaskApprovalRequest) -> serde_json::Value, "operatorRequestApproval");
     mobile_command!(operator_start(payload: OperatorStartRequest) -> serde_json::Value, "operatorStart");
     mobile_command!(operator_status(payload: OperatorStatusRequest) -> serde_json::Value, "operatorStatus");
     mobile_command!(config_secret_set(payload: ConfigSecretSetRequest) -> ActionResponse, "configSecretSet");
