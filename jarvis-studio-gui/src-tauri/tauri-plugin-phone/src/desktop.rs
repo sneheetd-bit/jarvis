@@ -180,6 +180,9 @@ impl<R: Runtime> Phone<R> {
     unavailable_command!(task_checkpoint(TaskCheckpointRequest));
     unavailable_command!(task_finish(TaskFinishRequest));
     unavailable_command!(task_cancel(TaskIdRequest));
+    pub fn operator_request_approval(&self, _p: NativeTaskApprovalRequest) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "ok": false, "summary": "Native task approval is only available on Android.", "error": "not_on_device" }))
+    }
     pub fn operator_start(&self, _p: OperatorStartRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "summary": "On-phone control is only available on Android.", "error": "not_on_device" }))
     }
@@ -222,7 +225,7 @@ impl<R: Runtime> Phone<R> {
         })
     }
     unavailable_command!(config_secret_delete(ConfigSecretNameRequest));
-    pub fn tv_shell(&self, _p: TvShellRequest) -> crate::Result<serde_json::Value> {
+    pub fn tv_operation(&self, _p: TvOperationRequest) -> crate::Result<serde_json::Value> {
         Ok(serde_json::json!({ "ok": false, "output": "", "exitCode": -1, "summary": "TV control is only available on Android." }))
     }
     unavailable_command!(wol_send(WolSendRequest));

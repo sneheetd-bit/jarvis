@@ -9,6 +9,19 @@ import java.util.Locale
  */
 internal object DirectMatch {
 
+    /**
+     * A region for interpreting a national-format phone number. Only telephony's
+     * network/SIM regions are authoritative; the device UI locale is not a location
+     * signal (e.g. an English-US phone can be used in India without a SIM).
+     * Return null when neither telephony source provides a valid ISO-3166 alpha-2 code.
+     */
+    private val ISO_COUNTRY_CODES = Locale.getISOCountries().toSet()
+
+    fun phoneNumberRegion(networkIso: String?, simIso: String?): String? =
+        listOf(networkIso, simIso)
+            .mapNotNull { it?.trim()?.uppercase(Locale.ROOT) }
+            .firstOrNull { it in ISO_COUNTRY_CODES }
+
     /** One phone row from ContactsContract. */
     data class PhoneRow(
         val contactId: Long,

@@ -16,6 +16,7 @@ import {
   wakeTv,
   type ShellReply,
   type TvEnv,
+  type TvOperationRequest,
 } from "./tv";
 import { TV_ACTIONS } from "../tools/registry";
 
@@ -24,7 +25,8 @@ import { TV_ACTIONS } from "../tools/registry";
 function fakeTv(rules: Array<[RegExp, string | string[]]>) {
   const sent: string[] = [];
   const turns = new Map<number, number>();
-  const shell = async (command: string): Promise<ShellReply> => {
+  const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+    const command = legacyCommand(request);
     sent.push(command);
     const i = rules.findIndex(([re]) => re.test(command));
     let output = "";
@@ -36,7 +38,7 @@ function fakeTv(rules: Array<[RegExp, string | string[]]>) {
         turns.set(i, n + 1);
       } else output = answer;
     }
-    return { ok: true, output, exitCode: 0, summary: "" };
+    return { ok: true, output, exitCode: request.operation.startsWith("dispatch_") && i < 0 ? 1 : 0, summary: "" };
   };
   return { shell, sent };
 }
@@ -54,6 +56,38 @@ const nf = (state: number, position: number) =>
   "    package=com.netflix.ninja\n      active=true\n" +
   `      state=PlaybackState {state=${state}, position=${position}, buffered position=0}`;
 const vol = (n: number) => `[v] Connecting to AudioService\n[v] volume is ${n} in range [0..100]`;
+
+function legacyCommand(request: TvOperationRequest): string {
+  switch (request.operation) {
+    case "probe": return "echo ok";
+    case "read_network_interfaces": return "ip -o link";
+    case "read_focused_window": return "dumpsys window | grep mCurrentFocus";
+    case "list_installed_packages": return "pm list packages";
+    case "read_media_sessions": return "dumpsys media_session";
+    case "read_volume": return "media volume --stream 3 --get";
+    case "read_mute_state": return "dumpsys audio";
+    case "read_wakefulness": return "dumpsys power | grep mWakefulness=";
+    case "set_volume": return `media volume --stream 3 --set ${request.value}`;
+    case "send_key": return `input keyevent ${request.value}`;
+    case "read_app_process": return `pidof ${request.packageName}`;
+    case "launch_app_leanback": return `monkey -p ${request.packageName} -c android.intent.category.LEANBACK_LAUNCHER 1`;
+    case "launch_app_launcher": return `monkey -p ${request.packageName} -c android.intent.category.LAUNCHER 1`;
+    case "type_text": return `input text '${request.text.replace(/ /g, "%s")}'`;
+    case "launch_media_link":
+      return request.service === "netflix"
+        ? `am start -a android.intent.action.VIEW -d 'https://www.netflix.com/${request.contentKind}/${request.contentId}' -f 0x30000000 -e source 30 -n com.netflix.ninja/.MainActivity`
+        : `am start -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=${request.contentId}${request.value >= 5 ? `&t=${request.value}s` : ""}' com.google.android.youtube.tv`;
+    case "search_youtube": return `am start -a android.intent.action.VIEW -d 'https://www.youtube.com/results?search_query=${encodeURIComponent(request.text)}' com.google.android.youtube.tv`;
+    case "dispatch_play_pause": return "cmd media_session dispatch play-pause";
+    case "dispatch_legacy_play_pause": return "media dispatch play-pause";
+    case "dispatch_next": return "cmd media_session dispatch next";
+    case "dispatch_legacy_next": return "media dispatch next";
+    case "dispatch_previous": return "cmd media_session dispatch previous";
+    case "dispatch_legacy_previous": return "media dispatch previous";
+    case "dispatch_mute": return "cmd media_session dispatch mute";
+    case "audio_mute_toggle": return "cmd audio set-volume-mute 3 toggle";
+  }
+}
 
 describe("runTvControl", () => {
   it("opens an app and confirms it from the focused window", async () => {
@@ -219,7 +253,7 @@ describe("runTvControl", () => {
     const keys = fakeTv([[/--get/, [vol(20), vol(20), vol(23)]]]);
     const r = await runTvControl(keys.shell, "set_volume", "23", "", env);
     expect(r.ok).toBe(true);
-    expect(keys.sent).toContain("input keyevent 24 24 24");
+    expect(keys.sent.filter((c) => c === "input keyevent 24")).toHaveLength(3);
   });
 
   it("reports mute from the TV's own state", async () => {
@@ -266,12 +300,12 @@ describe("runTvControl", () => {
     const tv = fakeTv([]);
     const r = await runTvControl(tv.shell, "key", "down 3", "", env);
     expect(r).toMatchObject({ ok: true, summary: "Sent down ×3 to the TV." });
-    expect(tv.sent).toContain("input keyevent 20 20 20");
+    expect(tv.sent.filter((c) => c === "input keyevent 20")).toHaveLength(3);
     expect((await runTvControl(tv.shell, "key", "jump", "", env)).ok).toBe(false);
   });
 
   it("turns an unreachable TV into a clear failure", async () => {
-    const shell = async (): Promise<ShellReply> => ({
+    const shell = async (_request: TvOperationRequest): Promise<ShellReply> => ({
       ok: false,
       output: "",
       exitCode: -1,
@@ -319,10 +353,8 @@ describe("runTvControl", () => {
     expect(tv.sent.some((c) => c.includes("cmd media_session dispatch previous"))).toBe(true);
     // The last-resort key is one press: several keys in one `input keyevent` would toggle,
     // skip or change channel more than once.
-    const lastResort = tv.sent
-      .filter((c) => c.includes("media_session dispatch"))
-      .map((c) => c.split("|| input keyevent ")[1]);
-    expect(lastResort).toEqual(["87", "88"]);
+    expect(tv.sent.filter((c) => c === "input keyevent 87" || c === "input keyevent 88"))
+      .toEqual(["input keyevent 87", "input keyevent 88"]);
   });
 
   it("handles key commands for play_pause, next, previous and mute", async () => {
@@ -477,9 +509,9 @@ describe("nativeTvShell across networks", () => {
       tried.push(address);
       return address === "100.101.1.2" ? reply(true, "", "BRAVIA") : reply(false, UNREACHABLE);
     });
-    expect((await shell("getprop ro.product.model")).output).toBe("BRAVIA");
+    expect((await shell({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" })).output).toBe("BRAVIA");
     tried.length = 0;
-    await shell("echo");
+    await shell({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" });
     expect(tried).toEqual(["100.101.1.2"]);
   });
 
@@ -492,13 +524,13 @@ describe("nativeTvShell across networks", () => {
         'The TV didn\'t allow this phone. Accept "Allow USB debugging?" on the TV.',
       );
     });
-    const r = await shell("echo");
+    const r = await shell({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" });
     expect(tried).toEqual(["192.168.1.20"]);
     expect(r.summary).not.toContain(OTHER_NETWORK_HINT);
   });
 
   it("says another router's network may be the cause when nothing answers", async () => {
-    const r = await nativeTvShell("192.168.1.20", async () => reply(false, UNREACHABLE))("echo");
+    const r = await nativeTvShell("192.168.1.20", async () => reply(false, UNREACHABLE))({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" });
     expect(r.ok).toBe(false);
     expect(r.summary).toContain("Access Point mode");
   });
@@ -510,10 +542,10 @@ describe("nativeTvShell across networks", () => {
       async (a) => (a === "192.168.1.20" ? reply(true) : reply(false, UNREACHABLE)),
       { onLan: () => home++ },
     );
-    await lan("echo");
+    await lan({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" });
     expect(home).toBe(1);
     const tailnet = nativeTvShell("100.101.1.2", async () => reply(true), { onLan: () => home++ });
-    await tailnet("echo");
+    await tailnet({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" });
     expect(home).toBe(1);
   });
 });
@@ -602,11 +634,12 @@ describe("waking the TV (Wake-on-LAN)", () => {
   it("power_on wakes first, and learns the MAC the first time the TV answers", async () => {
     const replies: ShellReply[] = [DOWN, UP];
     const commands: string[] = [];
-    const address = async (a: string, command: string): Promise<ShellReply> => {
+    const address = async (a: string, request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       commands.push(command);
       if (a.startsWith("100.")) return DOWN; // a TV that's off isn't on Tailscale either
-      if (command === "echo ok") return replies.shift() ?? UP;
-      if (command.startsWith("dumpsys power")) return { ...UP, output: "mWakefulness=Awake" };
+      if (request.operation === "probe") return replies.shift() ?? UP;
+      if (request.operation === "read_wakefulness") return { ...UP, output: "mWakefulness=Awake" };
       return UP;
     };
     const send = vi.fn(async () => ({ ok: true, summary: "sent" }));
@@ -622,13 +655,13 @@ describe("waking the TV (Wake-on-LAN)", () => {
     let learned = "";
     const fresh = nativeTvShell(
       "192.168.1.20",
-      async (_a, c) =>
-        c === "ip -o link"
+      async (_a, request) =>
+        request.operation === "read_network_interfaces"
           ? { ...UP, output: "3: wlan0: <UP,LOWER_UP> mtu 1500 link/ether 11:22:33:44:55:66 brd" }
           : UP,
       { onMac: (m) => (learned = m) },
     );
-    await fresh("getprop ro.product.model");
+    await fresh({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" });
     expect(learned).toBe("11:22:33:44:55:66");
     expect(fresh.wake).toBeUndefined(); // nothing to wake it with yet
   });
@@ -639,7 +672,8 @@ describe("send this to the TV (cast)", () => {
   function youtubeTv(positionMs: number, step = 2500) {
     const sent: string[] = [];
     let reads = 0;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       sent.push(command);
       if (command.includes("mCurrentFocus")) {
         return {
@@ -715,7 +749,8 @@ describe("send this to the TV (cast)", () => {
     // YouTube on a dark screen ("couldn't confirm it started playing").
     const sent: string[] = [];
     let awake = false;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       sent.push(command);
       const reply = (output: string) => ({ ok: true, output, exitCode: 0, summary: "" });
       if (command === "input keyevent 224") awake = true;
@@ -742,7 +777,8 @@ describe("send this to the TV (cast)", () => {
     const sent: string[] = [];
     let oks = 0;
     let links = 0;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       sent.push(command);
       const reply = (output: string) => ({ ok: true, output, exitCode: 0, summary: "" });
       if (command.startsWith("am start")) links++;
@@ -782,7 +818,8 @@ describe("send this to the TV (cast)", () => {
     // taken for the shared link playing, so the reply said the TV ignored ?t=120 while it
     // was at 2:00.
     let reads = 0;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       const reply = (output: string) => ({ ok: true, output, exitCode: 0, summary: "" });
       if (command.includes("mCurrentFocus"))
         return reply("mCurrentFocus=Window{1 u0 com.google.android.youtube.tv/x}");

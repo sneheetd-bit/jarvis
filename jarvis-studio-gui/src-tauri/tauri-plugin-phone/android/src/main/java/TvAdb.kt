@@ -43,8 +43,19 @@ internal class TvAdb(context: Context) {
     private var dadb: Dadb? = null
     private var dadbTarget = ""
 
+    /**
+     * Execute only a command produced by the closed native TV operation catalogue.
+     * No generic shell-command entry point is exposed outside this transport class.
+     */
     @Synchronized
-    fun shell(host: String, command: String): Reply {
+    fun operation(host: String, request: TvOperationPolicy.Request): Reply {
+        val validated = TvOperationPolicy.validate(request)
+            ?: return Reply(false, "", -1, "That TV operation or its arguments aren't allowed.")
+        return executeValidatedCommand(host, validated.command)
+    }
+
+    @Synchronized
+    private fun executeValidatedCommand(host: String, command: String): Reply {
         val target = parseTarget(host) ?: return Reply(false, "", -1, "That isn't a valid TV address.")
         if (command.isBlank() || command.length > MAX_COMMAND) {
             return Reply(false, "", -1, "Refused an empty or oversized TV command.")

@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ToolResult } from "../types";
 import { NATIVE_TOOLS, type AvailabilityMap } from "../tools/availability";
 import { NativeOutcomeTracker, type NativeActionReply } from "./nativeOutcomes";
-import type { OperatorStartResult, OperatorStatus, PhoneController } from "../operator/controller";
+import type { NativeTaskApprovalResult, OperatorStartResult, OperatorStatus, PhoneController } from "../operator/controller";
 import { inTauri } from "../tools/httpClient";
 import type { PhoneMedia } from "../remote/tv";
 import { makeKV, readJson, writeJson } from "../memory/store";
@@ -560,6 +560,18 @@ const tauriPhone: PhoneController = {
       return Boolean(res?.enabled);
     } catch {
       return false;
+    }
+  },
+  // Native Android owns the confirmation surface and issues the one-shot approval token.
+  async requestTaskApproval(spec) {
+    if (!inTauri()) {
+      return { ok: false, summary: "Native task approval is available only on the Android device.", error: "not_on_device" };
+    }
+    try {
+      const res = await invoke<NativeTaskApprovalResult>("plugin:phone|operator_request_approval", { ...spec });
+      return res ?? { ok: false, summary: "The native approval screen did not respond.", error: "approval_unavailable" };
+    } catch (err) {
+      return { ok: false, summary: `Native approval failed: ${String(err)}`, error: "approval_unavailable" };
     }
   },
   // The operator loop runs natively; see operator/controller.ts for why.

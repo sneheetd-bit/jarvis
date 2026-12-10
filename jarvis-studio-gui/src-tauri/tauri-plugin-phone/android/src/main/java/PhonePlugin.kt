@@ -220,11 +220,17 @@ internal class ScheduleRoutinesArgs {
 }
 
 @InvokeArg
+internal class NativeTaskApprovalArgs {
+    var taskId: String = ""
+    var goal: String = ""
+}
+
+@InvokeArg
 internal class OperatorStartArgs {
     var taskId: String = ""
     var goal: String = ""
-    /** The user approved an R2 (external side effect) goal up front. */
-    var consent: Boolean = false
+    /** Opaque, one-shot token issued only after native Android confirmation. */
+    var approvalToken: String = ""
     /** Resolved model routes from the brain; see NativeOperator.RouteSpec. */
     var routesJson: String = ""
     /** The user wants to end up in the driven app (media, an open chat) — don't
@@ -251,9 +257,21 @@ internal class ConfigSecretSetArgs {
 }
 
 @InvokeArg
-internal class TvShellArgs {
+@InvokeArg
+internal class TvCaptureArgs {
     var host: String = ""
-    var command: String = ""
+}
+
+@InvokeArg
+internal class TvOperationArgs {
+    var host: String = ""
+    var operation: String = ""
+    var value: Int = 0
+    var text: String = ""
+    var packageName: String = ""
+    var service: String = ""
+    var contentId: String = ""
+    var contentKind: String = ""
 }
 
 @InvokeArg
@@ -532,6 +550,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
     private val autonomyDao by lazy { AutonomyTaskDatabase.get(activity).tasks() }
+    private val nativeTaskApprovals by lazy { NativeTaskApprovalRegistry() }
     private val deviceIdentity by lazy { DeviceIdentityManager(activity.applicationContext) }
     private val secureSecrets by lazy { SecureSecretStore(activity.applicationContext) }
     private val tvAdb by lazy { TvAdb(activity.applicationContext) }
@@ -639,26 +658,26 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     private fun configureTtsVoice() {
         val engine = tts ?: return
         try {
-            engine.language = Locale.UK
+            val marathi = Locale("mr", "IN")
+            val languageStatus = engine.isLanguageAvailable(marathi)
+            if (languageStatus >= TextToSpeech.LANG_AVAILABLE) {
+                engine.language = marathi
+            } else {
+                // Keep the Android device's configured language if Marathi voice data
+                // is not installed; never force an English voice to read Marathi text.
+                engine.language = Locale.getDefault()
+            }
             engine.setSpeechRate(0.92f)
-            engine.setPitch(0.86f)
+            engine.setPitch(0.95f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val voices = engine.voices ?: return
-                val en = voices.filter { v ->
-                    val lang = v.locale?.language ?: ""
-                    lang == "en" || lang.startsWith("en")
+                val marathiVoices = voices.filter { v ->
+                    v.locale?.language == "mr"
                 }
-                val pool = if (en.isNotEmpty()) en else voices.toList()
-                val picked = pool.firstOrNull { v ->
-                    val n = v.name.lowercase()
-                    (n.contains("male") || n.contains("daniel") || n.contains("david") || n.contains("ryan"))
-                        && !n.contains("female")
-                } ?: pool.firstOrNull { v ->
+                val picked = marathiVoices.firstOrNull { v ->
                     val n = v.name.lowercase()
                     n.contains("network") || n.contains("neural") || n.contains("enhanced")
-                } ?: pool.firstOrNull { v ->
-                    (v.locale?.country ?: "").equals("GB", ignoreCase = true)
-                } ?: pool.firstOrNull()
+                } ?: marathiVoices.firstOrNull()
                 if (picked != null) engine.voice = picked
             }
         } catch (_: Exception) {
@@ -1256,13 +1275,21 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** One shell command on the user's TV over network ADB (see TvAdb). `ok` means the
-     *  command ran; whether it did what was meant is for the caller to read back. */
+    /** Execute a closed native TV operation; no WebView-supplied shell text crosses this boundary. */
     @Command
-    fun tvShell(invoke: Invoke) {
-        val args = invoke.parseArgs(TvShellArgs::class.java)
+    fun tvOperation(invoke: Invoke) {
+        val args = invoke.parseArgs(TvOperationArgs::class.java)
         autonomyScope.launch {
-            val r = tvAdb.shell(args.host, args.command)
+            val request = TvOperationPolicy.Request(
+                operation = args.operation,
+                value = args.value,
+                text = args.text,
+                packageName = args.packageName,
+                service = args.service,
+                contentId = args.contentId,
+                contentKind = args.contentKind,
+            )
+            val r = tvAdb.operation(args.host, request)
             invoke.resolve(JSObject().apply {
                 put("ok", r.ok)
                 put("output", r.output)
@@ -1285,7 +1312,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     /** A screenshot of the TV (TvAdb.capture), for tv_control look / task. */
     @Command
     fun tvCapture(invoke: Invoke) {
-        val args = invoke.parseArgs(TvShellArgs::class.java)
+        val args = invoke.parseArgs(TvCaptureArgs::class.java)
         autonomyScope.launch {
             val c = tvAdb.capture(args.host)
             invoke.resolve(JSObject().apply {
@@ -1666,6 +1693,74 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     // task and polls its progress; it never has to be awake for the task to finish.
 
     @Command
+    fun operatorRequestApproval(invoke: Invoke) {
+        val args = invoke.parseArgs(NativeTaskApprovalArgs::class.java)
+        val taskId = TaskJournalPayloadPolicy.safeId(args.taskId)
+        val goal = TaskJournalPayloadPolicy.safeText(args.goal, 2_000, allowEmpty = false)
+        if (taskId == null || goal == null) {
+            invoke.resolve(result(false, "A valid task id and goal are required."))
+            return
+        }
+        val risk = classifyGoalRisk(goal)
+        if (risk != "R2") {
+            invoke.resolve(result(false, "Native approval is only issued for R2 tasks.").apply {
+                put("error", "approval_not_required")
+                put("risk", risk)
+            })
+            return
+        }
+        // Do not display a consent prompt or mint a token for an arbitrary/stale task id.
+        // Bind the prompt to the exact active journal record that operatorStart will later run.
+        launchCommand(invoke) {
+            val row = autonomyDao.get(taskId)
+            if (
+                row == null || row.cancelRequested ||
+                row.state !in setOf("planning", "policy_check", "executing", "verifying") ||
+                row.goal != goal || row.risk != "R2"
+            ) {
+                invoke.resolve(result(false, "The task is missing, stale, or does not match this approval request.").apply {
+                    put("error", "task_journal_unavailable")
+                })
+                return@launchCommand
+            }
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) {
+                    invoke.resolve(result(false, "The approval screen is unavailable.").apply { put("error", "approval_unavailable") })
+                    return@runOnUiThread
+                }
+                var answered = false
+                fun finish(approved: Boolean) {
+                    if (answered) return
+                    answered = true
+                    val token = if (approved) nativeTaskApprovals.issue(taskId, goal, risk) else null
+                    invoke.resolve(
+                        if (token != null) result(true, "Task approved on this device.").apply {
+                            put("approvalToken", token)
+                            put("taskId", taskId)
+                            put("risk", risk)
+                        } else result(false, if (approved) "Approval could not be issued." else "Task approval was denied.").apply {
+                            put("error", if (approved) "approval_unavailable" else "approval_denied")
+                        },
+                    )
+                }
+                val dialog = android.app.AlertDialog.Builder(activity)
+                    .setTitle("Approve this JARVIS task?")
+                    .setMessage(
+                        "Risk level: R2 — external side effect. This task may send, share, post, " +
+                            "or contact someone outside JARVIS. Review the exact request before continuing.\n\n" +
+                            "Task:\n$goal\n\nApproval applies only to this task and expires in 60 seconds."
+                    )
+                    .setNegativeButton("Deny") { _, _ -> finish(false) }
+                    .setPositiveButton("Approve task") { _, _ -> finish(true) }
+                    .setOnCancelListener { finish(false) }
+                    .create()
+                dialog.setOnDismissListener { finish(false) }
+                dialog.show()
+            }
+        }
+    }
+
+    @Command
     fun operatorStart(invoke: Invoke) {
         val args = invoke.parseArgs(OperatorStartArgs::class.java)
         val taskId = TaskJournalPayloadPolicy.safeId(args.taskId)
@@ -1680,11 +1775,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             })
             return
         }
-        // Consent for an external side effect (send, share, post, call) has to be taken
-        // NOW, while JARVIS is on screen — mid-task, its UI is behind the driven app.
+        // R2 approval must originate from the native confirmation dialog. A WebView
+        // Boolean is never trusted as proof of user consent.
         val risk = classifyGoalRisk(goal)
-        if (risk == "R2" && !args.consent) {
-            invoke.resolve(result(false, "This task has an external side effect and needs approval first.").apply {
+        val approved = if (risk == "R2") {
+            nativeTaskApprovals.consume(args.approvalToken, taskId, goal, risk)
+        } else false
+        if (risk == "R2" && !approved) {
+            invoke.resolve(result(false, "This task needs fresh native approval.").apply {
                 put("error", "needs_consent")
                 put("needsConsent", true)
                 put("risk", risk)
@@ -1703,7 +1801,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 return@launchCommand
             }
             val error = NativeOperator.start(
-                activity, autonomyDao, taskId, goal, args.consent && risk == "R2", routes, args.stayInApp,
+                activity, autonomyDao, taskId, goal, approved && risk == "R2", routes, args.stayInApp,
             )
             invoke.resolve(
                 if (error == null) result(true, "Phone task started.")

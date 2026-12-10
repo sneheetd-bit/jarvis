@@ -83,12 +83,12 @@ export function ttsAvailable(): boolean {
   }
 }
 
-/** Prefer a natural English voice when several are installed. */
+/** Prefer an installed Marathi voice; otherwise let the platform use its available voice. */
 function pickVoice(s: SpeechSynthesis): SpeechSynthesisVoice | null {
   const voices = s.getVoices();
   if (!voices.length) return null;
-  const en = voices.filter((v) => /^en(-|_|$)/i.test(v.lang));
-  const pool = en.length ? en : voices;
+  const mr = voices.filter((v) => /^mr(-|_|$)/i.test(v.lang));
+  const pool = mr.length ? mr : voices;
   return pool.find((v) => /natural|google|neural|enhanced/i.test(v.name)) ?? pool[0];
 }
 
@@ -148,6 +148,7 @@ export const webSpeechTTS: TextToSpeech = {
       try {
         s.cancel(); // never overlap with a previous utterance
         const u = new SpeechSynthesisUtterance(clean);
+        u.lang = "mr-IN";
         const v = pickVoice(s);
         if (v) u.voice = v;
         u.rate = 1.0;

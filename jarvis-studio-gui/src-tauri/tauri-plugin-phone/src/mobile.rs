@@ -95,12 +95,13 @@ impl<R: Runtime> Phone<R> {
     mobile_command!(task_finish(payload: TaskFinishRequest) -> ActionResponse, "taskFinish");
     mobile_command!(task_cancel(payload: TaskIdRequest) -> ActionResponse, "taskCancel");
     mobile_command!(task_status(payload: TaskIdRequest) -> TaskStatusResponse, "taskStatus");
+    mobile_command!(operator_request_approval(payload: NativeTaskApprovalRequest) -> serde_json::Value, "operatorRequestApproval");
     mobile_command!(operator_start(payload: OperatorStartRequest) -> serde_json::Value, "operatorStart");
     mobile_command!(operator_status(payload: OperatorStatusRequest) -> serde_json::Value, "operatorStatus");
     mobile_command!(config_secret_set(payload: ConfigSecretSetRequest) -> ActionResponse, "configSecretSet");
     mobile_command!(config_secret_get(payload: ConfigSecretNameRequest) -> ConfigSecretResponse, "configSecretGet");
     mobile_command!(config_secret_delete(payload: ConfigSecretNameRequest) -> ActionResponse, "configSecretDelete");
-    mobile_command!(tv_shell(payload: TvShellRequest) -> serde_json::Value, "tvShell");
+    mobile_command!(tv_operation(payload: TvOperationRequest) -> serde_json::Value, "tvOperation");
     mobile_command!(wol_send(payload: WolSendRequest) -> ActionResponse, "wolSend");
     mobile_command!(tv_capture(payload: TvCaptureRequest) -> serde_json::Value, "tvCapture");
     mobile_command!(media_now() -> serde_json::Value, "mediaNow");

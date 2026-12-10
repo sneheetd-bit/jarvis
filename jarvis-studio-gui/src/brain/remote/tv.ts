@@ -1,6 +1,6 @@
 /**
  * The user's Android TV, driven over network ADB: the TV's own "USB debugging" on the
- * home Wi-Fi, with the phone as the ADB client (PhonePlugin.tvShell → TvAdb.kt), so
+ * home Wi-Fi, with the phone as the ADB client (PhonePlugin.tvOperation → TvAdb.kt), so
  * nothing is installed on the TV.
  *
  * Every action reads the TV's state back before claiming it worked: the focused window
@@ -22,14 +22,30 @@ import { inTauri, resilientFetch } from "../tools/httpClient";
 import { webSearch, type HttpToolCtx } from "../tools/http";
 
 export interface ShellReply {
-  /** The command ran on the TV (says nothing about whether it did what was meant). */
+  /** The fixed native operation ran on the TV (says nothing about whether it did what was meant). */
   ok: boolean;
   output: string;
   exitCode: number;
   /** Why the TV couldn't be reached, when !ok. */
   summary: string;
 }
-export type TvShell = ((command: string) => Promise<ShellReply>) & {
+export interface TvOperationRequest {
+  operation: TvOperationName;
+  value: number;
+  text: string;
+  packageName: string;
+  service: string;
+  contentId: string;
+  contentKind: string;
+}
+export type TvOperationName =
+  | "probe" | "read_network_interfaces" | "read_focused_window" | "list_installed_packages"
+  | "read_media_sessions" | "read_volume" | "read_mute_state" | "read_wakefulness"
+  | "set_volume" | "send_key" | "read_app_process" | "launch_app_leanback"
+  | "launch_app_launcher" | "type_text" | "launch_media_link" | "search_youtube"
+  | "dispatch_play_pause" | "dispatch_next" | "dispatch_previous" | "dispatch_mute"
+  | "audio_mute_toggle" | "dispatch_legacy_play_pause" | "dispatch_legacy_next" | "dispatch_legacy_previous";
+export type TvShell = ((request: TvOperationRequest) => Promise<ShellReply>) & {
   /** Set once the TV's MAC is known: switch it on when it's fully off (wakeTv). */
   wake?: () => Promise<ToolResult | null>;
   /** A screenshot of the TV (TvAdb.capture), for look / task (remote/tvSight.ts). */
@@ -120,10 +136,14 @@ async function invokeTvCapture(host: string): Promise<TvCapture> {
   }
 }
 
-/** One shell call to one address: the native bridge (`plugin:phone|tv_shell`). */
-export type AddressShell = (address: string, command: string) => Promise<ShellReply>;
+/** One closed native TV operation sent to one address. */
+export type AddressOperation = (address: string, request: TvOperationRequest) => Promise<ShellReply>;
 
-async function invokeTvShell(host: string, command: string): Promise<ShellReply> {
+const tvOperation = (operation: TvOperationName, fields: Partial<TvOperationRequest> = {}): TvOperationRequest => ({
+  operation, value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "", ...fields,
+});
+
+async function invokeTvOperation(host: string, request: TvOperationRequest): Promise<ShellReply> {
   if (!inTauri()) {
     return {
       ok: false,
@@ -134,7 +154,7 @@ async function invokeTvShell(host: string, command: string): Promise<ShellReply>
   }
   try {
     const r = await Promise.race([
-      invoke<Partial<ShellReply>>("plugin:phone|tv_shell", { host, command }),
+      invoke<Partial<ShellReply>>("plugin:phone|tv_operation", { host, ...request }),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("The TV didn't respond.")), SHELL_TIMEOUT_MS),
       ),
@@ -186,27 +206,27 @@ export interface TvWakeOpts {
 }
 
 /**
- * The TV's shell. `host` may list several addresses for the same TV — its address on
+ * The TV's typed operation bridge. `host` may list several addresses for the same TV — its address on
  * the home Wi-Fi, and its Tailscale address for when the phone is on another router's
  * network. Each is tried in turn when the last couldn't be reached; the one that
  * answered goes first next time, so a network change costs one connect timeout, once.
  */
 export function nativeTvShell(
   host: string,
-  shell: AddressShell = invokeTvShell,
+  operation: AddressOperation = (address, request) => invokeTvOperation(address, request),
   opts: TvWakeOpts = {},
   capture: (address: string) => Promise<TvCapture> = invokeTvCapture,
 ): TvShell {
   const addresses = tvAddresses(host);
   let preferred = 0;
-  const run: TvShell = async (command) => {
+  const run = async (request: TvOperationRequest): Promise<ShellReply> => {
     if (!addresses.length) {
       return { ok: false, output: "", exitCode: -1, summary: "That isn't a valid TV address." };
     }
     const order = [preferred, ...addresses.keys()].filter((i, n, a) => a.indexOf(i) === n);
     let last: ShellReply | null = null;
     for (const i of order) {
-      const r = await shell(addresses[i]!, command);
+      const r = await operation(addresses[i]!, request);
       if (r.ok) {
         preferred = i;
         if (PRIVATE_V4.test(addresses[i]!)) opts.onLan?.();
@@ -219,11 +239,11 @@ export function nativeTvShell(
     return { ...last!, summary: last!.summary + OTHER_NETWORK_HINT };
   };
   let askedMac = false;
-  const out: TvShell = async (command) => {
-    const r = await run(command);
-    if (r.ok && !opts.mac && opts.onMac && !askedMac) {
+  const out: TvShell = async (request) => {
+    const r = await run(request);
+    if (r.ok && request.operation !== "read_network_interfaces" && !opts.mac && opts.onMac && !askedMac) {
       askedMac = true;
-      const link = await run("ip -o link");
+      const link = await run(tvOperation("read_network_interfaces"));
       const mac = link.ok ? macFromIpLink(link.output) : "";
       if (mac) opts.onMac(mac);
     }
@@ -292,7 +312,7 @@ export async function wakeTv(
   wait: (ms: number) => Promise<void>,
   now: () => number = Date.now,
 ): Promise<ToolResult | null> {
-  const probe = await shell("echo ok");
+  const probe = await shell(tvOperation("probe"));
   if (probe.ok || !unreachable(probe.summary)) return null;
   const sent = await send(mac, near.split(":")[0] ?? "");
   if (!sent.ok)
@@ -300,7 +320,7 @@ export async function wakeTv(
   const deadline = now() + WAKE_WAIT_MS;
   while (now() < deadline) {
     await wait(2000);
-    if ((await shell("echo ok")).ok) return { ok: true, summary: "Woke the TV over the network." };
+    if ((await shell(tvOperation("probe"))).ok) return { ok: true, summary: "Woke the TV over the network." };
   }
   return {
     ok: false,
@@ -659,19 +679,23 @@ export class Tv {
     private readonly wait: (ms: number) => Promise<void>,
   ) {}
 
-  private async sh(command: string): Promise<string> {
-    const r = await this.shell(command);
+  private async op(operation: TvOperationName, fields: Partial<TvOperationRequest> = {}): Promise<ShellReply> {
+    const r = await this.shell(tvOperation(operation, fields));
     if (!r.ok) throw new TvUnreachable(r.summary || "I couldn't reach the TV.");
-    return r.output;
+    return r;
+  }
+
+  private async sh(operation: TvOperationName, fields: Partial<TvOperationRequest> = {}): Promise<string> {
+    return (await this.op(operation, fields)).output;
   }
 
   private async keyevent(...codes: number[]): Promise<void> {
-    await this.sh(`input keyevent ${codes.join(" ")}`);
+    for (const code of codes) await this.sh("send_key", { value: code });
   }
 
   /** The package in front, or "" when the focused window isn't an app's (e.g. an overlay). */
   async focusedPackage(): Promise<string> {
-    const out = await this.sh("dumpsys window | grep mCurrentFocus");
+    const out = await this.sh("read_focused_window");
     return /mCurrentFocus=Window\{\S+ \S+ ([A-Za-z0-9_.]+)\//.exec(out)?.[1] ?? "";
   }
 
@@ -687,7 +711,7 @@ export class Tv {
     const key = alnum(name);
     if (!key) return null;
     if (APPS[key]) return APPS[key];
-    const out = await this.sh("pm list packages");
+    const out = await this.sh("list_installed_packages");
     return coreCall<string | null>("content.resolve_package", out, key);
   }
 
@@ -698,9 +722,9 @@ export class Tv {
     if (on && !on.ok) return on;
     const label = APP_NAMES[pkg] ?? name.trim();
     // TV apps register under LEANBACK_LAUNCHER; a phone-style app only under LAUNCHER.
-    let out = await this.sh(`monkey -p ${pkg} -c android.intent.category.LEANBACK_LAUNCHER 1`);
+    let out = await this.sh("launch_app_leanback", { packageName: pkg });
     if (/No activities found/i.test(out)) {
-      out = await this.sh(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`);
+      out = await this.sh("launch_app_launcher", { packageName: pkg });
       if (/No activities found/i.test(out)) {
         return { ok: false, summary: `${label} is installed on the TV but can't be opened.` };
       }
@@ -715,7 +739,7 @@ export class Tv {
 
   /** Every media session's state, by package. */
   async sessions(): Promise<Map<string, Session>> {
-    const out = await this.sh("dumpsys media_session");
+    const out = await this.sh("read_media_sessions");
     const map = new Map<string, Session>();
     let pkg = "";
     for (const line of out.split("\n")) {
@@ -788,9 +812,9 @@ export class Tv {
       const what = cur?.state === 3 ? "pause" : "play";
       return this.playback(what);
     }
-    await this.sh(
-      "cmd media_session dispatch play-pause || media dispatch play-pause || input keyevent 85",
-    );
+    let dispatched = await this.op("dispatch_play_pause");
+    if (dispatched.exitCode !== 0) dispatched = await this.op("dispatch_legacy_play_pause");
+    if (dispatched.exitCode !== 0) await this.sh("send_key", { value: 85 });
     return {
       ok: true,
       summary: `Toggled playback on ${label}.`,
@@ -798,16 +822,18 @@ export class Tv {
   }
 
   async next(): Promise<ToolResult> {
-    await this.sh("cmd media_session dispatch next || media dispatch next || input keyevent 87");
+    let dispatched = await this.op("dispatch_next");
+    if (dispatched.exitCode !== 0) dispatched = await this.op("dispatch_legacy_next");
+    if (dispatched.exitCode !== 0) await this.sh("send_key", { value: 87 });
     const pkg = await this.focusedPackage();
     const label = APP_NAMES[pkg] ?? "the TV";
     return { ok: true, summary: `Sent next to ${label}.` };
   }
 
   async previous(): Promise<ToolResult> {
-    await this.sh(
-      "cmd media_session dispatch previous || media dispatch previous || input keyevent 88",
-    );
+    let dispatched = await this.op("dispatch_previous");
+    if (dispatched.exitCode !== 0) dispatched = await this.op("dispatch_legacy_previous");
+    if (dispatched.exitCode !== 0) await this.sh("send_key", { value: 88 });
     const pkg = await this.focusedPackage();
     const label = APP_NAMES[pkg] ?? "the TV";
     return { ok: true, summary: `Sent previous to ${label}.` };
@@ -842,13 +868,11 @@ export class Tv {
     const found = { name };
     const on = await this.screenOn();
     if (on && !on.ok) return on;
-    const cold = !(await this.sh(`pidof ${NETFLIX}`)).trim();
+    const cold = !(await this.sh("read_app_process", { packageName: NETFLIX })).trim();
     const before = cold ? undefined : await this.playingNow(NETFLIX);
     const sentAt = Date.now();
-    await this.sh(
-      `am start -a android.intent.action.VIEW -d ${shellQuote(`https://www.netflix.com/${path}`)} ` +
-        `-f 0x30000000 -e source 30 -n ${NETFLIX}/.MainActivity`,
-    );
+    const [contentKind, contentId] = path.split("/");
+    await this.sh("launch_media_link", { service: "netflix", contentId: contentId ?? "", contentKind: contentKind ?? "" });
     let pressedOk = false;
     let pressedPlay = false;
     let sawStop = false;
@@ -919,13 +943,13 @@ export class Tv {
     if (!/^[A-Za-z0-9_-]{11}$/.test(link.id))
       return { ok: false, summary: "That isn't a YouTube video." };
     const start = Math.max(Math.floor(startS || 0), 0);
-    const url = `https://www.youtube.com/watch?v=${link.id}${start >= 5 ? `&t=${start}s` : ""}`;
+
     const on = await this.screenOn();
     if (on && !on.ok) return on;
     let gate = await this.youtubeGate(!!on);
     const prior = (await this.sessions()).get(YOUTUBE);
-    const linkCmd = `am start -a android.intent.action.VIEW -d ${shellQuote(url)} ${YOUTUBE}`;
-    await this.sh(linkCmd);
+    const openLink = () => this.sh("launch_media_link", { service: "youtube", contentId: link.id, value: start });
+    await openLink();
     if (!(await this.waitForFocus(YOUTUBE))) {
       return { ok: false, summary: "I asked the TV to open YouTube, but it didn't come up." };
     }
@@ -938,7 +962,7 @@ export class Tv {
           gate = false;
           await this.keyevent(KEYS.ok);
           await this.wait(4000);
-          await this.sh(linkCmd);
+          await openLink();
         }
         continue;
       }
@@ -964,13 +988,13 @@ export class Tv {
   /** YouTube's own search link (verified on the TV), then OK on the top result. */
   async youtubePlay(query: string): Promise<ToolResult> {
     const q = query.trim().slice(0, 200);
-    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+
     const on = await this.screenOn();
     if (on && !on.ok) return on;
     let gate = await this.youtubeGate(!!on);
     const prior = (await this.sessions()).get(YOUTUBE);
-    const searchCmd = `am start -a android.intent.action.VIEW -d ${shellQuote(url)} ${YOUTUBE}`;
-    await this.sh(searchCmd);
+    const search = () => this.sh("search_youtube", { service: "youtube", text: q });
+    await search();
     if (!(await this.waitForFocus(YOUTUBE))) {
       return { ok: false, summary: "I asked the TV to open YouTube, but it didn't come up." };
     }
@@ -984,7 +1008,7 @@ export class Tv {
       if (gate && i === 1) {
         // That OK picked the account on "Who's watching?": search again.
         gate = false;
-        await this.sh(searchCmd);
+        await search();
         await this.wait(5000);
         await this.keyevent(KEYS.ok);
       }
@@ -997,7 +1021,7 @@ export class Tv {
 
   private async volume(): Promise<{ level: number; max: number } | null> {
     const m = /volume is (\d+) in range \[(\d+)\.\.(\d+)\]/.exec(
-      await this.sh("media volume --stream 3 --get"),
+      await this.sh("read_volume"),
     );
     return m ? { level: Number(m[1]), max: Number(m[3]) } : null;
   }
@@ -1007,7 +1031,7 @@ export class Tv {
     if (!cur) return { ok: false, summary: "The TV didn't report its volume." };
     if (!Number.isFinite(level)) return { ok: false, summary: "What volume should the TV be at?" };
     const want = Math.max(0, Math.min(cur.max, Math.round(level)));
-    await this.sh(`media volume --stream 3 --set ${want}`);
+    await this.sh("set_volume", { value: want });
     let now = await this.volume();
     if (now && now.level !== want) {
       // Fall back to the remote's own volume keys for the difference.
@@ -1031,8 +1055,9 @@ export class Tv {
   }
 
   private async muted(): Promise<boolean | null> {
-    const out = await this.sh("dumpsys audio | grep -A1 -- '- STREAM_MUSIC:'");
-    const m = /Muted:\s*(true|false)/.exec(out);
+    const out = await this.sh("read_mute_state");
+    const musicStream = out.split(/- STREAM_MUSIC:/)[1]?.split(/- STREAM_/)[0] ?? out;
+    const m = /Muted:\s*(true|false)/.exec(musicStream);
     return m ? m[1] === "true" : null;
   }
 
@@ -1042,11 +1067,19 @@ export class Tv {
     await this.wait(800);
     let after = await this.muted();
     if (after !== null && after === before) {
-      await this.sh(
-        "cmd media_session dispatch mute || cmd audio set-volume-mute 3 toggle || input keyevent 91",
-      );
+      await this.op("dispatch_mute");
       await this.wait(800);
       after = await this.muted();
+      if (after !== null && after === before) {
+        await this.op("audio_mute_toggle");
+        await this.wait(800);
+        after = await this.muted();
+      }
+      if (after !== null && after === before) {
+        await this.sh("send_key", { value: 91 });
+        await this.wait(800);
+        after = await this.muted();
+      }
       if (after !== null && after === before)
         return { ok: false, summary: "I sent the TV the mute key, but its mute didn't change." };
     }
@@ -1061,7 +1094,7 @@ export class Tv {
 
   async wakefulness(): Promise<string> {
     return (
-      /mWakefulness=(\w+)/.exec(await this.sh("dumpsys power | grep mWakefulness="))?.[1] ?? ""
+      /mWakefulness=(\w+)/.exec(await this.sh("read_wakefulness"))?.[1] ?? ""
     );
   }
 
@@ -1101,7 +1134,7 @@ export class Tv {
    * Netflix's profile gate) — and send the link again.
    */
   private async youtubeGate(woke: boolean): Promise<boolean> {
-    return woke || !(await this.sh(`pidof ${YOUTUBE}`)).trim();
+    return woke || !(await this.sh("read_app_process", { packageName: YOUTUBE })).trim();
   }
 
   async key(spec: string): Promise<ToolResult> {
@@ -1144,7 +1177,7 @@ export class Tv {
   async typeText(text: string): Promise<ToolResult> {
     const t = text.replace(/\s+/g, " ").trim().slice(0, 120);
     if (!t) return { ok: false, summary: "There was nothing to type." };
-    const out = await this.sh(`input text ${shellQuote(t.replace(/ /g, "%s"))}`);
+    const out = await this.sh("type_text", { text: t });
     return /Exception|Error/.test(out)
       ? { ok: false, summary: `The TV couldn't type “${t}”.` }
       : { ok: true, summary: `Typed “${t}” on the TV.` };

@@ -323,14 +323,23 @@ pub struct TaskIdRequest {
     pub task_id: String,
 }
 
+/// Request native Android confirmation for an R2 task.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NativeTaskApprovalRequest {
+    #[serde(rename = "taskId")]
+    pub task_id: String,
+    pub goal: String,
+}
+
 /// Start the native phone operator on an already-begun journal task.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OperatorStartRequest {
     #[serde(rename = "taskId")]
     pub task_id: String,
     pub goal: String,
-    #[serde(default)]
-    pub consent: bool,
+    /// Opaque, one-shot token from the native R2 approval dialog.
+    #[serde(rename = "approvalToken", default)]
+    pub approval_token: String,
     /// Resolved model routes (url + auth headers + wire format); memory-only natively.
     #[serde(rename = "routesJson")]
     pub routes_json: String,
@@ -426,10 +435,20 @@ pub struct ConfigSecretSetRequest {
     pub value: String,
 }
 
+/// Structured TV operation. Android maps this finite request to a fixed command.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TvShellRequest {
+pub struct TvOperationRequest {
     pub host: String,
-    pub command: String,
+    pub operation: String,
+    pub value: i32,
+    pub text: String,
+    #[serde(rename = "packageName")]
+    pub package_name: String,
+    pub service: String,
+    #[serde(rename = "contentId")]
+    pub content_id: String,
+    #[serde(rename = "contentKind")]
+    pub content_kind: String,
 }
 
 /// The "when I get home" routines (a JSON array of names) for ArrivalWatcher.kt.

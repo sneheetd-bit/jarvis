@@ -98,6 +98,17 @@ class DirectMatchTest {
     }
 
     @Test
+    fun phoneNumberRegionUsesTelephonyOnlyAndRejectsInvalidRegions() {
+        assertEquals("IN", DirectMatch.phoneNumberRegion("in", "us"))
+        assertEquals("GB", DirectMatch.phoneNumberRegion("", "gb"))
+        assertEquals("IN", DirectMatch.phoneNumberRegion("invalid", "in"))
+        // No SIM/network region means a national-format number must not be guessed
+        // from the phone's display language or locale.
+        assertEquals(null, DirectMatch.phoneNumberRegion(null, null))
+        assertEquals(null, DirectMatch.phoneNumberRegion("en", "USA"))
+    }
+
+    @Test
     fun numbersAreRecognised() {
         assertTrue(DirectMatch.looksLikeNumber("+91 98200 12345"))
         assertTrue(DirectMatch.looksLikeNumber("(022) 555-0100"))

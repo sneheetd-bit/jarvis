@@ -193,7 +193,7 @@ export default function Customize({ screen, onClose, onPatch, onReplayIntro }) {
   const picture = useRef(null);
   const themeFile = useRef(null);
   const panels = s.panels || {};
-  const accent = (s.accent || "#00e5ff").toLowerCase();
+  const accent = (s.accent || "#e32636").toLowerCase();
   const background = s.background || DEFAULT_LOOK.background;
   const saved = s.presets || [];
   const column = [
