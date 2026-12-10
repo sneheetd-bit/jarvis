@@ -128,3 +128,55 @@ No test execution, CI verification, or TV-device validation is claimed for this 
 The typed media-link request now carries an explicit `contentKind` for Netflix (`watch` or `title`) and uses the bounded numeric `value` for YouTube start seconds. Native validation rejects out-of-range start offsets and unsupported Netflix link kinds. The fixed Netflix intent retains the `source=30` extra required by the existing controller's documented playback behavior. Kotlin regression coverage asserts the exact generated YouTube and Netflix command strings.
 
 This does not yet migrate the TypeScript controller or close the legacy raw-shell entry point. Compilation and test execution remain unverified until CI runs on this exact PR head.
+
+
+### Controller call-site audit — 2026-12-11
+
+A source-level audit of `jarvis-studio-gui/src/brain/remote/tv.ts` confirms that the
+production controller still funnels commands through `Tv.sh(command)` and the
+WebView-facing `plugin:phone|tv_shell` bridge. The following is the concrete migration
+inventory observed in that file; it is not evidence that the typed bridge already
+supports every behavior.
+
+| Controller behavior | Current shell form / data requirement | Typed migration requirement |
+|---|---|---|
+| Reachability probe and wake polling | `echo ok` | Fixed `probe` operation; no caller command string |
+| TV interface / MAC discovery | `ip -o link` | `read_network_interfaces`; keep MAC parsing on the phone |
+| Foreground app readback | `dumpsys window | grep mCurrentFocus` | `read_focused_window`; parse the returned unfiltered text in TypeScript or expose a typed package field |
+| Installed-app resolution | `pm list packages` | `list_installed_packages`; retain existing name-to-package resolution |
+| App launch and fallback | `monkey -p <package> -c <LEANBACK_LAUNCHER or LAUNCHER> 1` | `launch_app(packageName, launcherKind)`; validate package syntax and launcher enum natively; preserve the LEANBACK then LAUNCHER retry |
+| Media-session observation | `dumpsys media_session` | `read_media_sessions`; preserve TypeScript session/state parsing |
+| Playback toggle / next / previous | `cmd media_session dispatch <action> || media dispatch <action> || input keyevent <code>` | Fixed media operation with explicit native compatibility attempts; never accept a command or action expression |
+| Netflix deep link | Fixed Netflix component, `source=30`, validated title/watch ID | `launch_media_link(service, contentId, contentKind)`; preserve intent flags, component and source extra |
+| YouTube deep link / search | Fixed YouTube TV package, validated 11-character video ID or search URL | Typed YouTube link/search operation; validate ID and bound search text |
+| Netflix process observation | `pidof com.netflix.ninja` | `read_app_process(packageName)` with package allowlist/validation |
+| Volume read / set | `media volume --stream 3 --get`; set with integer | `read_volume` / `set_volume(level)`; preserve range checks and readback |
+| Mute observation / toggle | `dumpsys audio | grep ...`; media/audio/key fallback | `read_mute_state` / fixed `media_action(mute)`; explicit native fallback sequence |
+| Display power observation | `dumpsys power | grep mWakefulness=` | `read_wakefulness`; return structured state or raw bounded output |
+| Remote key | `input keyevent <codes>` | `send_key(keyCode)`; finite allowlist, including multi-key call-site review |
+| Text entry | `input text <quoted text>` | `type_text(text)`; enforce length and reject control/shell syntax natively; preserve Android space encoding |
+
+The audit also found controller-level shell pipelines used only to filter output. The typed
+API must return bounded raw output (or structured readback) so parsing can move to the
+phone without giving the WebView a way to supply shell syntax. Compatibility fallbacks
+must become separate fixed native attempts, not a string containing `||`.
+
+#### Migration gate before deleting raw shell
+
+1. Add typed TypeScript request/reply interfaces and one bridge function that invokes
+   only `plugin:phone|tv_operation`; do not retain a generic `command: string` escape hatch.
+2. Migrate every row above and all retry/readback paths. Keep current user-facing success
+   semantics: do not claim playback, volume, app launch, or power changes without the
+   existing readback evidence.
+3. Add TypeScript tests for request serialization, each controller operation, fallback
+   ordering, and error propagation; extend Kotlin tests for every accepted operation and
+   invalid argument class.
+4. Search the full repository for `plugin:phone|tv_shell`, `tv_shell(`, `TvAdb.shell`,
+   and generic shell callback use. Distinguish tests/docs from production callers.
+5. Remove the raw-shell command, permission/capability, argument model and Kotlin method
+   only after the production-call search is clean.
+6. Run the complete CI workflow on the resulting exact commit, then test against the
+   paired Android TV. A green unit test suite alone does not complete the device gate.
+
+This audit is static source inspection only. No code migration, test execution, CI run,
+or physical TV validation is claimed by this entry.
