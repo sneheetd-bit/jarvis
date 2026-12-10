@@ -1,6 +1,6 @@
 /**
  * The user's Android TV, driven over network ADB: the TV's own "USB debugging" on the
- * home Wi-Fi, with the phone as the ADB client (PhonePlugin.tvShell → TvAdb.kt), so
+ * home Wi-Fi, with the phone as the ADB client (PhonePlugin.tvOperation → TvAdb.kt), so
  * nothing is installed on the TV.
  *
  * Every action reads the TV's state back before claiming it worked: the focused window
