@@ -34,8 +34,11 @@ class TvOperationPolicyTest {
             command("launch_app_launcher", packageName = "com.example.player"),
         )
         assertEquals("cmd media_session dispatch play-pause", command("dispatch_play_pause"))
+        assertEquals("media dispatch play-pause", command("dispatch_legacy_play_pause"))
         assertEquals("cmd media_session dispatch next", command("dispatch_next"))
+        assertEquals("media dispatch next", command("dispatch_legacy_next"))
         assertEquals("cmd media_session dispatch previous", command("dispatch_previous"))
+        assertEquals("media dispatch previous", command("dispatch_legacy_previous"))
         assertEquals("cmd media_session dispatch mute", command("dispatch_mute"))
         assertEquals("cmd audio set-volume-mute 3 toggle", command("audio_mute_toggle"))
         assertNull(valid("launch_app_launcher", packageName = "com.example;reboot"))
@@ -48,7 +51,10 @@ class TvOperationPolicyTest {
             command("search_youtube", text = "red velvet cake", service = "youtube"),
         )
         assertNull(valid("search_youtube", text = "x".repeat(201), service = "youtube"))
-        assertNull(valid("search_youtube", text = "hello; reboot", service = "youtube"))
+        assertEquals(
+            "am start -a android.intent.action.VIEW -d 'https://www.youtube.com/results?search_query=hello%3B+reboot' com.google.android.youtube.tv",
+            command("search_youtube", text = "hello; reboot", service = "youtube"),
+        )
         assertNull(valid("search_youtube", text = "hello", service = "netflix"))
     }
 
