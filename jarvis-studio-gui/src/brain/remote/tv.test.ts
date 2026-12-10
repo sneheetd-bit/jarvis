@@ -524,7 +524,7 @@ describe("nativeTvShell across networks", () => {
         'The TV didn\'t allow this phone. Accept "Allow USB debugging?" on the TV.',
       );
     });
-    const r = await shell("echo");
+    const r = await shell({ operation: "probe", value: 0, text: "", packageName: "", service: "", contentId: "", contentKind: "" });
     expect(tried).toEqual(["192.168.1.20"]);
     expect(r.summary).not.toContain(OTHER_NETWORK_HINT);
   });
@@ -672,7 +672,8 @@ describe("send this to the TV (cast)", () => {
   function youtubeTv(positionMs: number, step = 2500) {
     const sent: string[] = [];
     let reads = 0;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       sent.push(command);
       if (command.includes("mCurrentFocus")) {
         return {
@@ -815,7 +816,8 @@ describe("send this to the TV (cast)", () => {
     // taken for the shared link playing, so the reply said the TV ignored ?t=120 while it
     // was at 2:00.
     let reads = 0;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       const reply = (output: string) => ({ ok: true, output, exitCode: 0, summary: "" });
       if (command.includes("mCurrentFocus"))
         return reply("mCurrentFocus=Window{1 u0 com.google.android.youtube.tv/x}");
