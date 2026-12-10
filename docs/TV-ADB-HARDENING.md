@@ -250,3 +250,19 @@ and plugin registration path. It does **not** claim that every generic shell usa
 elsewhere in the repository has been audited, nor does it replace the need for full
 CI, dependency checks and physical Android TV regression testing. The branch remains
 unverified until those checks pass.
+
+
+### Post-removal verification checkpoint — 2026-12-11
+
+The latest branch tree contains no path named for the removed `tv_shell` command.
+The Android plugin now parses `TvCaptureArgs` for screenshots, and a source check
+confirmed there are no remaining `TvShellArgs` references in `PhonePlugin.kt`.
+The TV controller has no raw-shell bridge reference. The Rust command declaration,
+desktop stub, mobile binding, plugin registration, request model and default permission
+were also re-fetched after deletion and contain no legacy command registration.
+
+A quote-escaping regression test was added for the native TV text-input policy. Neither
+the TypeScript nor Kotlin tests have been executed. A local clone attempt could not
+reach GitHub from this environment, and the GitHub Actions API still reports no run for
+the current branch head; its only queued run targets an older commit. Thus compilation,
+CI and real-TV behaviour remain unverified. Do not merge or publish an APK yet.
