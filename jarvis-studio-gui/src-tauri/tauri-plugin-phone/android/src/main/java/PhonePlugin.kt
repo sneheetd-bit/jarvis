@@ -1709,39 +1709,54 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             })
             return
         }
-        activity.runOnUiThread {
-            if (activity.isFinishing || activity.isDestroyed) {
-                invoke.resolve(result(false, "The approval screen is unavailable.").apply { put("error", "approval_unavailable") })
-                return@runOnUiThread
+        // Do not display a consent prompt or mint a token for an arbitrary/stale task id.
+        // Bind the prompt to the exact active journal record that operatorStart will later run.
+        launchCommand(invoke) {
+            val row = autonomyDao.get(taskId)
+            if (
+                row == null || row.cancelRequested ||
+                row.state !in setOf("planning", "policy_check", "executing", "verifying") ||
+                row.goal != goal || row.risk != "R2"
+            ) {
+                invoke.resolve(result(false, "The task is missing, stale, or does not match this approval request.").apply {
+                    put("error", "task_journal_unavailable")
+                })
+                return@launchCommand
             }
-            var answered = false
-            fun finish(approved: Boolean) {
-                if (answered) return
-                answered = true
-                val token = if (approved) nativeTaskApprovals.issue(taskId, goal, risk) else null
-                invoke.resolve(
-                    if (token != null) result(true, "Task approved on this device.").apply {
-                        put("approvalToken", token)
-                        put("taskId", taskId)
-                        put("risk", risk)
-                    } else result(false, if (approved) "Approval could not be issued." else "Task approval was denied.").apply {
-                        put("error", if (approved) "approval_unavailable" else "approval_denied")
-                    },
-                )
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) {
+                    invoke.resolve(result(false, "The approval screen is unavailable.").apply { put("error", "approval_unavailable") })
+                    return@runOnUiThread
+                }
+                var answered = false
+                fun finish(approved: Boolean) {
+                    if (answered) return
+                    answered = true
+                    val token = if (approved) nativeTaskApprovals.issue(taskId, goal, risk) else null
+                    invoke.resolve(
+                        if (token != null) result(true, "Task approved on this device.").apply {
+                            put("approvalToken", token)
+                            put("taskId", taskId)
+                            put("risk", risk)
+                        } else result(false, if (approved) "Approval could not be issued." else "Task approval was denied.").apply {
+                            put("error", if (approved) "approval_unavailable" else "approval_denied")
+                        },
+                    )
+                }
+                val dialog = android.app.AlertDialog.Builder(activity)
+                    .setTitle("Approve this JARVIS task?")
+                    .setMessage(
+                        "Risk level: R2 — external side effect. This task may send, share, post, " +
+                            "or contact someone outside JARVIS. Review the exact request before continuing.\n\n" +
+                            "Task:\n$goal\n\nApproval applies only to this task and expires in 60 seconds."
+                    )
+                    .setNegativeButton("Deny") { _, _ -> finish(false) }
+                    .setPositiveButton("Approve task") { _, _ -> finish(true) }
+                    .setOnCancelListener { finish(false) }
+                    .create()
+                dialog.setOnDismissListener { finish(false) }
+                dialog.show()
             }
-            val dialog = android.app.AlertDialog.Builder(activity)
-                .setTitle("Approve this JARVIS task?")
-                .setMessage(
-                    "Risk level: R2 — external side effect. This task may send, share, post, " +
-                        "or contact someone outside JARVIS. Review the exact request before continuing.\n\n" +
-                        "Task:\n$goal\n\nApproval applies only to this task and expires in 60 seconds."
-                )
-                .setNegativeButton("Deny") { _, _ -> finish(false) }
-                .setPositiveButton("Approve task") { _, _ -> finish(true) }
-                .setOnCancelListener { finish(false) }
-                .create()
-            dialog.setOnDismissListener { finish(false) }
-            dialog.show()
         }
     }
 
