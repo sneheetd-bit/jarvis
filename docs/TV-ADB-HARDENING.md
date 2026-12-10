@@ -180,3 +180,34 @@ must become separate fixed native attempts, not a string containing `||`.
 
 This audit is static source inspection only. No code migration, test execution, CI run,
 or physical TV validation is claimed by this entry.
+
+
+### Typed controller migration — 2026-12-11
+
+The TypeScript TV controller has now been migrated from the generic
+`plugin:phone|tv_shell` callback to a closed `plugin:phone|tv_operation` request.
+Its request type is a finite operation-name union with bounded structured fields; there
+is no generic command-string field or shell escape hatch in the controller.
+
+The native catalogue was expanded to preserve the behaviours found in the audit:
+- Separate LEANBACK and LAUNCHER app-start attempts, each with package validation.
+- Fixed media-session dispatch operations and separately enumerated compatibility
+  fallbacks for play/pause, next and previous.
+- Fixed mute dispatch/audio fallback operations, with state readback after each attempt.
+- YouTube search using native URL encoding of bounded search text.
+- Additional finite remote key codes used by the TV-by-sight operator (including
+  enter/delete and page navigation).
+
+The controller continues to read back focus, media sessions, volume, mute and
+wakefulness. Multi-key actions are sent as individual validated key operations. The
+existing network-address retry behaviour, Wake-on-LAN probe, MAC discovery, TV capture
+path, Netflix `source=30` launch metadata and YouTube start offset are retained.
+
+The TV controller test fakes have been converted to typed requests. This is a source
+change only: TypeScript tests, Kotlin unit tests, Rust checks, CI, and physical TV
+regression tests have **not** been executed or verified in this environment.
+
+The legacy `tv_shell` Rust/Kotlin command and its capability have intentionally not yet
+been deleted. That removal requires a complete repository-wide production-caller audit
+and successful checks on this exact PR head. Until then the old native endpoint remains
+a separate legacy attack surface even though the migrated controller no longer calls it.
