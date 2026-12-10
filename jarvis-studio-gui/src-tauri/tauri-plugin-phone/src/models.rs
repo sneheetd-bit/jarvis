@@ -444,6 +444,8 @@ pub struct TvOperationRequest {
     pub service: String,
     #[serde(rename = "contentId")]
     pub content_id: String,
+    #[serde(rename = "contentKind")]
+    pub content_kind: String,
 }
 
 /// The "when I get home" routines (a JSON array of names) for ArrivalWatcher.kt.
