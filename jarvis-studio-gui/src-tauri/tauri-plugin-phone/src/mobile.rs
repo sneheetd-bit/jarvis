@@ -100,7 +100,6 @@ impl<R: Runtime> Phone<R> {
     mobile_command!(config_secret_set(payload: ConfigSecretSetRequest) -> ActionResponse, "configSecretSet");
     mobile_command!(config_secret_get(payload: ConfigSecretNameRequest) -> ConfigSecretResponse, "configSecretGet");
     mobile_command!(config_secret_delete(payload: ConfigSecretNameRequest) -> ActionResponse, "configSecretDelete");
-    mobile_command!(tv_shell(payload: TvShellRequest) -> serde_json::Value, "tvShell");
     mobile_command!(tv_operation(payload: TvOperationRequest) -> serde_json::Value, "tvOperation");
     mobile_command!(wol_send(payload: WolSendRequest) -> ActionResponse, "wolSend");
     mobile_command!(tv_capture(payload: TvCaptureRequest) -> serde_json::Value, "tvCapture");
