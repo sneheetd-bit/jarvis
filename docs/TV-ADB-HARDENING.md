@@ -178,8 +178,8 @@ must become separate fixed native attempts, not a string containing `||`.
 6. Run the complete CI workflow on the resulting exact commit, then test against the
    paired Android TV. A green unit test suite alone does not complete the device gate.
 
-This audit is static source inspection only. No code migration, test execution, CI run,
-or physical TV validation is claimed by this entry.
+This initial audit was static source inspection only. Later migration and endpoint-removal
+work is recorded below; no test execution, CI run, or physical TV validation is claimed.
 
 
 ### Typed controller migration — 2026-12-11
@@ -207,10 +207,8 @@ The TV controller test fakes have been converted to typed requests. This is a so
 change only: TypeScript tests, Kotlin unit tests, Rust checks, CI, and physical TV
 regression tests have **not** been executed or verified in this environment.
 
-The legacy `tv_shell` Rust/Kotlin command and its capability have intentionally not yet
-been deleted. That removal requires a complete repository-wide production-caller audit
-and successful checks on this exact PR head. Until then the old native endpoint remains
-a separate legacy attack surface even though the migrated controller no longer calls it.
+At the time of this migration note, the legacy endpoint had not yet been removed. Its
+removal is recorded in the subsequent hardening entry below.
 
 
 ### CI recheck — 2026-12-11
@@ -227,3 +225,28 @@ The draft PR remains open. Do not merge, produce a release APK, or claim the TV 
 boundary is fully closed until CI passes, a repository-wide caller audit is complete,
 the legacy raw-shell command and capability are removed, and real-TV regression testing
 succeeds.
+
+
+### Legacy raw-shell endpoint removal — 2026-12-11
+
+The legacy generic `tv_shell` bridge has now been removed from the active source:
+- Android `PhonePlugin.tvShell` command and its argument model.
+- Rust command declaration, request model, desktop stub, mobile binding and plugin
+  registration.
+- Default `allow-tv-shell` permission and generated `tv_shell.toml` capability.
+- The remaining screenshot command now uses a dedicated host-only `TvCaptureArgs`
+  model rather than reusing the former shell request type.
+- `TvAdb` exposes only the typed `operation(host, request)` entry point; its private
+  ADB execution method is callable only after native policy validation.
+
+The TV TypeScript controller contains no `tv_shell` or generic command-string bridge.
+The plugin registration files and TV controller were re-fetched after the changes and
+checked for legacy endpoint symbols. The internal ADB transport necessarily still
+executes the command string produced by the native closed operation catalogue; that
+private transport is not exposed to the WebView or plugin command API.
+
+This closes the specific generic raw-shell plugin endpoint in the reviewed controller
+and plugin registration path. It does **not** claim that every generic shell usage
+elsewhere in the repository has been audited, nor does it replace the need for full
+CI, dependency checks and physical Android TV regression testing. The branch remains
+unverified until those checks pass.
