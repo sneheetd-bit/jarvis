@@ -122,3 +122,9 @@ Before migration:
 5. Only then remove the raw shell command and its capability.
 
 No test execution, CI verification, or TV-device validation is claimed for this bridge-only change.
+
+### Media-link policy correction — 2026-12-10
+
+The typed media-link request now carries an explicit `contentKind` for Netflix (`watch` or `title`) and uses the bounded numeric `value` for YouTube start seconds. Native validation rejects out-of-range start offsets and unsupported Netflix link kinds. The fixed Netflix intent retains the `source=30` extra required by the existing controller's documented playback behavior. Kotlin regression coverage asserts the exact generated YouTube and Netflix command strings.
+
+This does not yet migrate the TypeScript controller or close the legacy raw-shell entry point. Compilation and test execution remain unverified until CI runs on this exact PR head.
