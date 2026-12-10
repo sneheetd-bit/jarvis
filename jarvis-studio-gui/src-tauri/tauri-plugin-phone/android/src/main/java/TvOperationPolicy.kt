@@ -99,7 +99,7 @@ internal object TvOperationPolicy {
     internal fun quoteShell(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     private val ALLOWED_KEYS = setOf(
-        3, 4, 19, 20, 21, 22, 23, 24, 25, 82, 85, 86, 87, 88, 89, 90, 91, 126, 127, 164, 166, 167, 175, 176, 178, KEY_WAKEUP, KEY_SLEEP,
+        3, 4, 19, 20, 21, 22, 23, 24, 25, 66, 67, 82, 85, 86, 87, 88, 89, 90, 91, 92, 93, 126, 127, 164, 166, 167, 175, 176, 178, KEY_WAKEUP, KEY_SLEEP,
     )
 
     private const val KEY_WAKEUP = 224
