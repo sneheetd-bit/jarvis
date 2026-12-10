@@ -53,6 +53,7 @@ permissions = [
     "allow-task-finish",
     "allow-task-cancel",
     "allow-task-status",
+    "allow-operator-request-approval",
     "allow-operator-start",
     "allow-operator-status",
     "allow-config-secret-set",
