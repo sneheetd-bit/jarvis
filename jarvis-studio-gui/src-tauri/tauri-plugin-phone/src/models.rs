@@ -426,12 +426,6 @@ pub struct ConfigSecretSetRequest {
     pub value: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TvShellRequest {
-    pub host: String,
-    pub command: String,
-}
-
 /// Structured TV operation. Android maps this finite request to a fixed command.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TvOperationRequest {
