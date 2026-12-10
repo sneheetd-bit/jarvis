@@ -191,3 +191,19 @@ Downloaded and inspected the GitHub Actions artifact from workflow run `47874024
 The certificate was extracted from the v2 signing block; the official Android `apksigner verify` tool was not available in this environment, so this is not a full cryptographic APK-signature verification. The package metadata and manifest flags were read from the APK itself.
 
 **Conclusion:** this exact artifact is a debug build and must not be treated as a public release or a trusted update candidate. It is not the controlled release-signed build described by the release workflow. Do not ask the user to bypass Play Protect to install it. No APK was installed on a device during this inspection.
+
+
+## Native approval bridge integration checkpoint (2026-12-11)
+
+A source-level integration review found that the Android `operatorRequestApproval` handler and the TypeScript caller existed, but the Tauri Rust command wrapper, Android mobile binding, plugin command registration, desktop fallback, and capability permission were missing. The UI therefore had no complete registered bridge path to invoke.
+
+The development branch now adds:
+
+- `NativeTaskApprovalRequest` with explicit `taskId` serialization and `goal` payload.
+- Rust `operator_request_approval` command wrapper and plugin invoke-handler registration.
+- Android mobile binding to the native `operatorRequestApproval` handler.
+- Desktop fallback returning `not_on_device`.
+- Generated allow/deny permission entries and the default allow capability.
+- Corrected Kotlin shell-quote regression expectations for POSIX single-quote escaping.
+
+**Verification status:** source changes are committed, and the bridge/permission files have been re-fetched from the branch. GitHub reports zero check runs and zero commit statuses for the current head; the CI workflow is enabled, but no test/build result is available. The Kotlin, Rust, TypeScript, Android emulator, and physical-device tests remain unexecuted. Do not merge, publish, or install an APK on the strength of this checkpoint.
