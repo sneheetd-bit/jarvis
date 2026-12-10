@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-operator-request-approval"
+description = "Enables the operator_request_approval command."
+commands.allow = ["operator_request_approval"]
+
+[[permission]]
+identifier = "deny-operator-request-approval"
+description = "Denies the operator_request_approval command."
+commands.deny = ["operator_request_approval"]
