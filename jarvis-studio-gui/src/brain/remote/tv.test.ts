@@ -749,7 +749,8 @@ describe("send this to the TV (cast)", () => {
     // YouTube on a dark screen ("couldn't confirm it started playing").
     const sent: string[] = [];
     let awake = false;
-    const shell = async (command: string): Promise<ShellReply> => {
+    const shell = async (request: TvOperationRequest): Promise<ShellReply> => {
+      const command = legacyCommand(request);
       sent.push(command);
       const reply = (output: string) => ({ ok: true, output, exitCode: 0, summary: "" });
       if (command === "input keyevent 224") awake = true;
