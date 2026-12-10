@@ -323,6 +323,14 @@ pub struct TaskIdRequest {
     pub task_id: String,
 }
 
+/// Request native Android confirmation for an R2 task.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NativeTaskApprovalRequest {
+    #[serde(rename = "taskId")]
+    pub task_id: String,
+    pub goal: String,
+}
+
 /// Start the native phone operator on an already-begun journal task.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OperatorStartRequest {
