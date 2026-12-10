@@ -141,7 +141,23 @@ phone_command!(task_status(task_id: String) -> TaskStatusResponse, TaskIdRequest
 // The native operator's replies are open-ended JSON (step lines, a result object),
 // passed through untouched rather than mirrored field-by-field here.
 phone_command!(operator_request_approval(task_id: String, goal: String) -> serde_json::Value, NativeTaskApprovalRequest);
-phone_command!(operator_start(task_id: String, goal: String, consent: bool, routes_json: String, stay_in_app: bool) -> serde_json::Value, OperatorStartRequest);
+#[command]
+pub(crate) async fn operator_start<R: Runtime>(
+    app: AppHandle<R>,
+    task_id: String,
+    goal: String,
+    approval_token: Option<String>,
+    routes_json: String,
+    stay_in_app: bool,
+) -> crate::Result<serde_json::Value> {
+    app.phone().operator_start(OperatorStartRequest {
+        task_id,
+        goal,
+        approval_token: approval_token.unwrap_or_default(),
+        routes_json,
+        stay_in_app,
+    })
+}
 phone_command!(operator_status(task_id: String, since: i32) -> serde_json::Value, OperatorStatusRequest);
 phone_command!(config_secret_set(name: String, value: String) -> ActionResponse, ConfigSecretSetRequest);
 phone_command!(config_secret_get(name: String) -> ConfigSecretResponse, ConfigSecretNameRequest);
