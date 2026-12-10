@@ -22,7 +22,7 @@ internal object TvOperationPolicy {
     private val packageId = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
     private val youtubeId = Regex("^[A-Za-z0-9_-]{11}$")
     private val netflixId = Regex("^[0-9]{5,10}$")
-    private val safeTextChars = Regex("^[\\p{L}\\p{N} .,!?@#%&()+_:/-]*$")
+    private val safeTextChars = Regex("^[\\p{L}\\p{N} .,!?@#%&()+_:/ '\"-]*$")
 
     fun validate(request: Request): Validated? {
         val command = when (request.operation) {
