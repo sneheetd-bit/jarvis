@@ -257,11 +257,6 @@ internal class ConfigSecretSetArgs {
 }
 
 @InvokeArg
-internal class TvShellArgs {
-    var host: String = ""
-    var command: String = ""
-}
-
 @InvokeArg
 internal class TvOperationArgs {
     var host: String = ""
