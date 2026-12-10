@@ -1,0 +1,106 @@
+# TV ADB command-boundary hardening
+
+Status: design/inventory only — the legacy raw-shell path is still enabled.
+
+## Why this work is required
+
+The Android plugin currently exposes tv_shell(host, command) to the WebView. TvAdb.shell
+checks the host syntax and command length, but then forwards the caller-provided command
+string to network ADB. The TypeScript TV layer constructs commands carefully, but those
+conventions are not a security boundary: any caller with the Tauri capability can invoke
+the native command directly.
+
+Do not describe the TV shell as hardened until the native API no longer accepts arbitrary
+shell text and the legacy command is removed or made unreachable.
+
+## Existing caller inventory
+
+The current src/brain/remote/tv.ts caller uses these command families:
+
+| Purpose | Current shell expression |
+|---|---|
+| Connectivity probe | echo ok |
+| TV MAC discovery | ip -o link |
+| Current foreground app | dumpsys window | grep mCurrentFocus |
+| Installed package list | pm list packages |
+| Launch installed app | monkey -p <package> -c <LEANBACK_LAUNCHER or LAUNCHER> 1 |
+| Media-session observation | dumpsys media_session |
+| Playback | cmd media_session dispatch play-pause with compatibility fallback |
+| Next / previous | media-session dispatch with compatibility fallback |
+| Netflix launch | am start with a fixed action, URL, flags, extras and Netflix activity |
+| YouTube launch | am start with a fixed action, URL and YouTube package |
+| TV volume read | media volume --stream 3 --get |
+| TV volume set | media volume --stream 3 --set <integer> |
+| TV mute observation | dumpsys audio with a grep filter |
+| TV mute toggle | media-session/audio command with compatibility fallback |
+| Display power observation | dumpsys power with a grep filter |
+| App process observation | pidof <known app package> |
+| Remote key | input keyevent <allowlisted key codes> |
+| Text entry | input text <quoted, normalized user text> |
+
+The TypeScript caller also uses this.shell(command) as a generic helper, so migration
+must cover all methods, including read-back and retry paths, not only the obvious launch
+and media controls.
+
+## Required replacement API
+
+Replace the WebView-facing pair host + command with a closed operation model. The
+native boundary should accept a small operation identifier plus structured arguments,
+for example:
+
+- probe
+- read_network_interfaces
+- read_focused_window
+- list_installed_packages
+- launch_app(package_id, launcher_kind)
+- read_media_sessions
+- media_action(play_pause | next | previous | mute)
+- launch_web_link(service, validated_id_or_url)
+- read_volume / set_volume(level)
+- read_mute_state
+- read_wakefulness
+- read_app_process(package_id)
+- send_key(key_code)
+- type_text(text)
+
+The Kotlin layer must map each operation to a fixed command template. It must validate
+all enum values, numeric bounds, package identifiers, URL hosts/schemes, and text length
+before constructing any command. User text must be passed as a safely encoded argument
+or rejected; it must never be concatenated into a shell expression. Avoid shell pipelines
+and || fallback expressions in the new interface: perform compatibility attempts as
+separate, explicitly enumerated native operations.
+
+## Migration sequence
+
+1. Add a pure Kotlin operation model and validator with unit tests. No network or Android
+   framework dependency should be required to test validation.
+2. Add a native tv_operation command that accepts only the typed request. Build every
+   command in Kotlin from validated fields.
+3. Migrate src/brain/remote/tv.ts method-by-method to the typed bridge. Keep existing
+   read-back checks and user-facing outcomes.
+4. Add regression tests for every supported operation and rejection tests for shell
+   metacharacters, command separators, substitutions, newlines, malformed URLs, invalid
+   packages, out-of-range volume/key codes, oversized text, and unknown operation names.
+5. Search the whole repository for tv_shell, plugin:phone|tv_shell, and TvAdb.shell.
+   Confirm there are no production callers before removing the Rust command, permission,
+   argument model, and Kotlin raw-shell method.
+6. Run Kotlin unit tests, TypeScript typecheck/lint/tests, Rust checks, and the full CI
+   workflow on the exact PR head. Test with a paired Android TV before release.
+
+## Non-goals and safety constraints
+
+- Do not weaken or remove the TV's own ADB pairing confirmation.
+- Do not add a broad command deny-list as a substitute for a closed operation API.
+- Do not treat shell quoting in TypeScript as native authorization.
+- Do not break existing TV controls by deleting the legacy path before all callers move.
+- Keep screenshots on the existing dedicated tv_capture path; do not route binary
+  screenshot data through a text command.
+- A typed TV API does not by itself solve separate phone-side SMS, call, notification,
+  AccessibilityService, or permission-policy findings.
+
+## Acceptance criteria
+
+The raw shell string is no longer accepted from the WebView; each operation has a finite
+native implementation and argument validation; every operation and rejection case has
+tests; repository-wide search confirms no legacy callers; CI passes on the exact PR head;
+and real-device TV regression testing succeeds.
