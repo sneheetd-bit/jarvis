@@ -213,3 +213,9 @@ The development branch now adds:
 ### Approval request journal binding (2026-12-11)
 
 The native approval request now reads the Room task journal before showing the confirmation dialog. It refuses to display the prompt or issue a token unless the exact task ID exists, the task is still in an active non-cancelled state, the stored goal exactly matches the requested goal, and the stored risk is R2. This narrows the approval surface to a real active task rather than allowing a WebView caller to prompt for arbitrary task IDs/goals. The subsequent operator start still independently validates the task journal and consumes the one-time token. This source change has not yet been compiled or tested.
+
+### CI trigger checkpoint (2026-12-11)
+
+The repository's CI workflow includes `security/native-task-approval` in its push-trigger branch filter, so a new commit on this branch should start the CI workflow without requiring a manual workflow-dispatch endpoint. The connected GitHub action interface exposes run inspection and rerun operations but no workflow-dispatch operation; this documentation commit is therefore intended to create a legitimate push event and request CI on the current branch head.
+
+The Android APK workflow is separately restricted to pushes on `jarvis-personal-edition` with matching path changes. It is not expected to run for this security branch. Do not treat a CI run as an APK build or release verification. Confirm the resulting CI run and every job before changing the merge/release gate.
