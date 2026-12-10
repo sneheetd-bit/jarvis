@@ -219,3 +219,8 @@ The native approval request now reads the Room task journal before showing the c
 The repository's CI workflow includes `security/native-task-approval` in its push-trigger branch filter, so a new commit on this branch should start the CI workflow without requiring a manual workflow-dispatch endpoint. The connected GitHub action interface exposes run inspection and rerun operations but no workflow-dispatch operation; this documentation commit is therefore intended to create a legitimate push event and request CI on the current branch head.
 
 The Android APK workflow is separately restricted to pushes on `jarvis-personal-edition` with matching path changes. It is not expected to run for this security branch. Do not treat a CI run as an APK build or release verification. Confirm the resulting CI run and every job before changing the merge/release gate.
+
+
+### CI workflow-dispatch availability (2026-12-11)
+
+The default-branch CI workflow now includes `workflow_dispatch` and the `security/native-task-approval` push branch filter. This makes the manual workflow trigger available in GitHub Actions for the security branch. The security branch retains its own CI push trigger. This commit also creates a fresh push event intended to run CI against the current security branch head; verify the resulting run against the exact new commit SHA before treating CI as passed.
