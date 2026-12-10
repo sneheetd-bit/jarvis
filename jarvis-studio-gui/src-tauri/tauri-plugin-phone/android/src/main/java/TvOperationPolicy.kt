@@ -52,7 +52,7 @@ internal object TvOperationPolicy {
             }
             "type_text" -> {
                 val normalized = request.text.replace(Regex("\\s+"), " ").trim()
-                if (normalized.isEmpty() || normalized.length > 120 ||
+                if (request.text.any { it.isISOControl() } || normalized.isEmpty() || normalized.length > 120 ||
                     !safeTextChars.matches(normalized)) return null
                 "input text ${quoteShell(normalized.replace(" ", "%s"))}"
             }
