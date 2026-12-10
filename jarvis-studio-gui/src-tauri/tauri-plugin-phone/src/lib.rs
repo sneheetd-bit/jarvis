@@ -103,6 +103,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::identity_verify_host_challenge,
             commands::identity_verify_host_envelope,
             commands::tv_shell,
+            commands::tv_operation,
             commands::wol_send,
             commands::tv_capture,
             commands::media_now,
