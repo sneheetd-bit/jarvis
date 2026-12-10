@@ -432,6 +432,20 @@ pub struct TvShellRequest {
     pub command: String,
 }
 
+/// Structured TV operation. Android maps this finite request to a fixed command.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TvOperationRequest {
+    pub host: String,
+    pub operation: String,
+    pub value: i32,
+    pub text: String,
+    #[serde(rename = "packageName")]
+    pub package_name: String,
+    pub service: String,
+    #[serde(rename = "contentId")]
+    pub content_id: String,
+}
+
 /// The "when I get home" routines (a JSON array of names) for ArrivalWatcher.kt.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArrivalSyncRequest {
