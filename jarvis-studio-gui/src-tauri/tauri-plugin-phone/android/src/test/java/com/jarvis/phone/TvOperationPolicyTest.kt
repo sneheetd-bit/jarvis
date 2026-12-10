@@ -42,7 +42,7 @@ class TvOperationPolicyTest {
         assertEquals("cmd media_session dispatch mute", command("dispatch_mute"))
         assertEquals("cmd audio set-volume-mute 3 toggle", command("audio_mute_toggle"))
         assertNull(valid("launch_app_launcher", packageName = "com.example;reboot"))
-        assertNull(valid("dispatch_play_pause", text = "reboot"))
+        assertEquals("cmd media_session dispatch play-pause", command("dispatch_play_pause", text = "reboot"))
     }
 
     @Test fun youtubeSearchIsEncodedAndBounded() {
