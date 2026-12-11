@@ -18,6 +18,7 @@ internal class NativeTaskApprovalRegistry(
         val taskId: String,
         val goal: String,
         val risk: String,
+        val eventSeq: Long,
         val expiresAtMs: Long,
     )
 
@@ -28,10 +29,10 @@ internal class NativeTaskApprovalRegistry(
     }
 
     @Synchronized
-    fun issue(taskId: String, goal: String, risk: String = "R2", nowMs: Long = monotonicNowMs()): String? {
+    fun issue(taskId: String, goal: String, risk: String = "R2", eventSeq: Long = 0L, nowMs: Long = monotonicNowMs()): String? {
         val normalizedTaskId = taskId.trim()
         val normalizedGoal = goal.trim()
-        if (normalizedTaskId.isEmpty() || normalizedGoal.isEmpty() || risk != "R2") return null
+        if (normalizedTaskId.isEmpty() || normalizedGoal.isEmpty() || risk != "R2" || eventSeq < 0L) return null
 
         if (nowMs > Long.MAX_VALUE - ttlMs) return null
         purgeExpired(nowMs)
@@ -45,18 +46,20 @@ internal class NativeTaskApprovalRegistry(
             taskId = normalizedTaskId,
             goal = normalizedGoal,
             risk = risk,
+            eventSeq = eventSeq,
             expiresAtMs = nowMs + ttlMs,
         )
         return token
     }
 
     @Synchronized
-    fun consume(token: String, taskId: String, goal: String, risk: String = "R2", nowMs: Long = monotonicNowMs()): Boolean {
+    fun consume(token: String, taskId: String, goal: String, risk: String = "R2", eventSeq: Long = 0L, nowMs: Long = monotonicNowMs()): Boolean {
         if (token.isBlank()) return false
         // Remove before validation so every token can be attempted only once.
         val approval = approvals.remove(token) ?: return false
         if (nowMs >= approval.expiresAtMs) return false
-        return approval.taskId == taskId.trim() && approval.goal == goal.trim() && approval.risk == risk
+        return approval.taskId == taskId.trim() && approval.goal == goal.trim() &&
+            approval.risk == risk && approval.eventSeq == eventSeq
     }
 
     @Synchronized
