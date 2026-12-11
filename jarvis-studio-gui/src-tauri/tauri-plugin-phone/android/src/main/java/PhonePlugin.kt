@@ -257,7 +257,6 @@ internal class ConfigSecretSetArgs {
 }
 
 @InvokeArg
-@InvokeArg
 internal class TvCaptureArgs {
     var host: String = ""
 }
