@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { changed, keyNames, lookAtTv, parseCommand, runTvTask, type Sight } from "./tvSight";
-import type { ShellReply, TvCapture, TvShell } from "./tv";
+import type { ShellReply, TvCapture, TvOperationRequest, TvShell } from "./tv";
 
 /** A TV that's awake, in `app`, whose screenshots come from `shots` in turn. */
 function fakeTv(shots: Partial<TvCapture>[], app = "com.google.android.youtube.tv") {
   const sent: string[] = [];
-  const shell = (async (command: string): Promise<ShellReply> => {
-    sent.push(command);
-    if (command.includes("mWakefulness")) return reply("mWakefulness=Awake");
-    if (command.includes("mCurrentFocus")) return reply(`mCurrentFocus=Window{1 u0 ${app}/x}`);
+  const shell = (async (request: TvOperationRequest): Promise<ShellReply> => {
+    if (request.operation === "send_key") sent.push(`input keyevent ${request.value}`);
+    else sent.push(request.operation);
+    if (request.operation === "read_wakefulness") return reply("mWakefulness=Awake");
+    if (request.operation === "read_focused_window") return reply(`mCurrentFocus=Window{1 u0 ${app}/x}`);
     return reply("");
   }) as TvShell;
   let n = 0;
@@ -68,7 +69,8 @@ describe("TV by sight — task", () => {
     ]);
     const r = await runTvTask(tv.shell, "play the second lofi result", s);
     expect(r).toEqual({ ok: true, summary: "Playing the second result." });
-    expect(tv.sent).toContain("input keyevent 20 20 23");
+    expect(tv.sent).toContain("input keyevent 20");
+    expect(tv.sent).toContain("input keyevent 23");
   });
 
   it("stops when presses change nothing, and when the screen stays hidden", async () => {
