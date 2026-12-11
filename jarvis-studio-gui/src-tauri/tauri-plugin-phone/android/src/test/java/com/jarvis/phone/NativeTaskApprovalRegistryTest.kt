@@ -87,6 +87,28 @@ class NativeTaskApprovalRegistryTest {
     }
 
     @Test
+    fun approvalIsBoundToExactTaskJournalRevision() {
+        val registry = NativeTaskApprovalRegistry()
+        val token = registry.issue(
+            "task-1", "Send this exact message", eventSeq = 7L, nowMs = 1_000L,
+        )!!
+
+        // A lifecycle transition (including suspend followed by resume) advances eventSeq.
+        assertFalse(registry.consume(
+            token, "task-1", "Send this exact message", eventSeq = 9L, nowMs = 1_001L,
+        ))
+    }
+
+    @Test
+    fun negativeJournalRevisionCannotBeApproved() {
+        val registry = NativeTaskApprovalRegistry()
+
+        assertNull(registry.issue(
+            "task-1", "Send this exact message", eventSeq = -1L, nowMs = 1_000L,
+        ))
+    }
+
+    @Test
     fun invalidRequestsAndUnknownTokensAreRejected() {
         val registry = NativeTaskApprovalRegistry()
 
