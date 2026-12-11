@@ -1658,6 +1658,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 args.result,
                 verificationReceipt,
             )
+            if (accepted) nativeTaskApprovals.invalidateTask(args.taskId)
             invoke.resolve(
                 result(
                     accepted,
@@ -1675,7 +1676,10 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         service()?.cancelAllActions()
         launchCommand(invoke) {
             val changed = autonomyDao.cancel(args.taskId, System.currentTimeMillis())
-            if (changed == 1) AutonomySupervisorService.cancel(activity, args.taskId)
+            if (changed == 1) {
+                nativeTaskApprovals.invalidateTask(args.taskId)
+                AutonomySupervisorService.cancel(activity, args.taskId)
+            }
             invoke.resolve(
                 result(
                     changed == 1,
