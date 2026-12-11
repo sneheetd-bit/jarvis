@@ -75,6 +75,18 @@ class NativeTaskApprovalRegistryTest {
     }
 
     @Test
+    fun invalidatingTaskRevokesOnlyItsPendingApprovals() {
+        val registry = NativeTaskApprovalRegistry()
+        val revoked = registry.issue("task-1", "Send message A", nowMs = 1_000L)!!
+        val retained = registry.issue("task-2", "Send message B", nowMs = 1_001L)!!
+
+        registry.invalidateTask(" task-1 ")
+
+        assertFalse(registry.consume(revoked, "task-1", "Send message A", nowMs = 1_002L))
+        assertTrue(registry.consume(retained, "task-2", "Send message B", nowMs = 1_002L))
+    }
+
+    @Test
     fun invalidRequestsAndUnknownTokensAreRejected() {
         val registry = NativeTaskApprovalRegistry()
 
