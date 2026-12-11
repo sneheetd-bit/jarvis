@@ -74,7 +74,7 @@ class TvOperationPolicyTest {
     @Test fun mediaLinksRequireKnownServiceAndValidIds() {
         assertNotNull(valid("launch_media_link", service = "youtube", contentId = "abcdefghijk"))
         assertNull(valid("launch_media_link", service = "youtube", contentId = "abc;reboot"))
-        assertNotNull(valid("launch_media_link", service = "netflix", contentId = "12345678"))
+        assertNotNull(valid("launch_media_link", service = "netflix", contentId = "12345678", contentKind = "watch"))
         assertNull(valid("launch_media_link", service = "unknown", contentId = "12345678"))
     }
 
@@ -129,7 +129,8 @@ class TvOperationPolicyTest {
         packageName: String = "",
         service: String = "",
         contentId: String = "",
+        contentKind: String = "",
     ) = TvOperationPolicy.validate(
-        TvOperationPolicy.Request(operation, value, text, packageName, service, contentId),
+        TvOperationPolicy.Request(operation, value, text, packageName, service, contentId, contentKind),
     )
 }
