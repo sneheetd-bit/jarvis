@@ -1735,7 +1735,11 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 fun finish(approved: Boolean) {
                     if (answered) return
                     answered = true
-                    val token = if (approved) nativeTaskApprovals.issue(taskId, goal, risk) else null
+                    // Bind consent to the exact journal revision shown when this dialog opened.
+                    // Any lifecycle transition while the dialog is visible makes this token stale.
+                    val token = if (approved) nativeTaskApprovals.issue(
+                        taskId, goal, risk, eventSeq = row.eventSeq,
+                    ) else null
                     invoke.resolve(
                         if (token != null) result(true, "Task approved on this device.").apply {
                             put("approvalToken", token)
@@ -1779,24 +1783,10 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
         // R2 approval must originate from the native confirmation dialog. A WebView
-        // Boolean is never trusted as proof of user consent.
+        // Boolean is never trusted as proof of user consent. The token is also bound to
+        // the task journal revision so suspend/resume or any intervening transition
+        // cannot revive an older approval.
         val risk = classifyGoalRisk(goal)
-        val approved = if (risk == "R2") {
-            nativeTaskApprovals.consume(args.approvalToken, taskId, goal, risk)
-        } else false
-        if (risk == "R2" && !approved) {
-            invoke.resolve(result(false, "This task needs fresh native approval.").apply {
-                put("error", "needs_consent")
-                put("needsConsent", true)
-                put("risk", risk)
-            })
-            return
-        }
-        val routes = NativeOperator.parseRoutes(args.routesJson)
-        if (routes.isEmpty()) {
-            invoke.resolve(result(false, "No usable model route was supplied.").apply { put("error", "no_routes") })
-            return
-        }
         launchCommand(invoke) {
             val row = autonomyDao.get(taskId)
             if (
@@ -1804,8 +1794,42 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 row.state !in setOf("planning", "policy_check", "executing", "verifying") ||
                 row.goal != goal || row.risk != risk
             ) {
-                invoke.resolve(result(false, "The task journal no longer matches this approved task $taskId.").apply {
+                nativeTaskApprovals.invalidateTask(taskId)
+                invoke.resolve(result(false, "The task journal no longer matches this execution request.").apply {
                     put("error", "task_journal_unavailable")
+                })
+                return@launchCommand
+            }
+            val approved = if (risk == "R2") {
+                nativeTaskApprovals.consume(
+                    args.approvalToken, taskId, goal, risk, eventSeq = row.eventSeq,
+                )
+            } else false
+            if (risk == "R2" && !approved) {
+                invoke.resolve(result(false, "This task needs fresh native approval.").apply {
+                    put("error", "needs_consent")
+                    put("needsConsent", true)
+                    put("risk", risk)
+                })
+                return@launchCommand
+            }
+            val routes = NativeOperator.parseRoutes(args.routesJson)
+            if (routes.isEmpty()) {
+                invoke.resolve(result(false, "No usable model route was supplied.").apply { put("error", "no_routes") })
+                return@launchCommand
+            }
+            // Re-read immediately before handing control to the operator. If the journal
+            // changed after the token was consumed, fail closed rather than execute.
+            val latest = autonomyDao.get(taskId)
+            if (
+                latest == null || latest.cancelRequested || latest.eventSeq != row.eventSeq ||
+                latest.state !in setOf("planning", "policy_check", "executing", "verifying") ||
+                latest.goal != goal || latest.risk != risk
+            ) {
+                nativeTaskApprovals.invalidateTask(taskId)
+                invoke.resolve(result(false, "The approved task changed before execution; request approval again.").apply {
+                    put("error", "task_journal_changed")
+                    if (risk == "R2") put("needsConsent", true)
                 })
                 return@launchCommand
             }
