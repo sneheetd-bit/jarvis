@@ -1795,8 +1795,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
         launchCommand(invoke) {
             val row = autonomyDao.get(taskId)
-            if (row == null || row.cancelRequested || row.state !in setOf("planning", "policy_check", "executing", "verifying")) {
-                invoke.resolve(result(false, "The task journal has no active task $taskId.").apply { put("error", "task_journal_unavailable") })
+            if (
+                row == null || row.cancelRequested ||
+                row.state !in setOf("planning", "policy_check", "executing", "verifying") ||
+                row.goal != goal || row.risk != risk
+            ) {
+                invoke.resolve(result(false, "The task journal no longer matches this approved task $taskId.").apply {
+                    put("error", "task_journal_unavailable")
+                })
                 return@launchCommand
             }
             val error = NativeOperator.start(
