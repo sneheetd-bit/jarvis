@@ -82,12 +82,19 @@ jobs:
           java-version: 17
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-linux-android, wasm32-unknown-unknown
+          targets: aarch64-linux-android, x86_64-linux-android, wasm32-unknown-unknown
       - run: npm ci
-      - name: Compile a debug APK without touching release installers
+      - name: Compile ARM64 debug APK for supported phones without touching release installers
         env:
           NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
-        run: npx tauri android build --debug --apk --target x86_64
+        run: npx tauri android build --debug --apk --target aarch64
+      - name: Retain ARM64 testing APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-arm64-debug-testing-apk
+          path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Kotlin regression tests
         working-directory: jarvis-studio-gui/src-tauri/gen/android
         run: ./gradlew :tauri-plugin-phone:testDebugUnitTest
