@@ -2699,10 +2699,10 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             val details = buildString {
                 append(if (action == "call") "Call " else "Send a message to ")
                 append(recipient)
-                if (number.isNotEmpty()) append("\\nNumber: ").append(number)
-                append("\\nApp: ").append(channel)
-                if (action == "message") append("\\n\\nMessage:\\n").append(message)
-                append("\\n\\nContinue only if the recipient and content are correct.")
+                if (number.isNotEmpty()) append("\nNumber: ").append(number)
+                append("\nApp: ").append(channel)
+                if (action == "message") append("\n\nMessage:\n").append(message)
+                append("\n\nContinue only if the recipient and content are correct.")
             }
 
             var answered = false
