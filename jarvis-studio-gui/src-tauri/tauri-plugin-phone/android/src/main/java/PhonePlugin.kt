@@ -2657,7 +2657,81 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun commAction(invoke: Invoke) {
         val args = invoke.parseArgs(CommActionArgs::class.java)
-        autonomyScope.launch { invoke.resolve(DirectActions.comm(activity, args)) }
+        val action = args.action.trim().lowercase(Locale.ROOT)
+
+        // Contact resolution is read-only. Sending a message or starting a call is not:
+        // enforce confirmation in native Android UI rather than trusting a WebView flow.
+        if (action == "resolve") {
+            autonomyScope.launch { invoke.resolve(DirectActions.comm(activity, args)) }
+            return
+        }
+        if (action !in setOf("message", "call")) {
+            invoke.resolve(result(false, "Unknown communication action."))
+            return
+        }
+
+        val recipient = args.name.trim().ifBlank { args.number.trim() }
+        val number = args.number.trim()
+        val message = args.text.trim()
+        if (recipient.isEmpty() || (action == "call" && number.isEmpty())) {
+            invoke.resolve(result(false, "A recipient and valid destination are required."))
+            return
+        }
+        if (action == "message" && message.isEmpty()) {
+            invoke.resolve(result(false, "A message is required."))
+            return
+        }
+        if (action == "message" && message.length > 2_000) {
+            invoke.resolve(result(false, "That message is too long to approve here."))
+            return
+        }
+
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) {
+                invoke.resolve(result(false, "The native confirmation screen is unavailable.").apply {
+                    put("code", "approval_unavailable")
+                })
+                return@runOnUiThread
+            }
+
+            val channel = args.app.trim().ifBlank { "WhatsApp" }
+            val title = if (action == "call") "Confirm call" else "Confirm message"
+            val details = buildString {
+                append(if (action == "call") "Call " else "Send a message to ")
+                append(recipient)
+                if (number.isNotEmpty()) append("\\nNumber: ").append(number)
+                append("\\nApp: ").append(channel)
+                if (action == "message") append("\\n\\nMessage:\\n").append(message)
+                append("\\n\\nContinue only if the recipient and content are correct.")
+            }
+
+            var answered = false
+            fun finish(approved: Boolean) {
+                if (answered) return
+                answered = true
+                if (!approved) {
+                    invoke.resolve(result(false, "Communication action cancelled.").apply {
+                        put("code", "approval_denied")
+                    })
+                } else {
+                    autonomyScope.launch {
+                        invoke.resolve(DirectActions.comm(activity, args))
+                    }
+                }
+            }
+
+            val dialog = android.app.AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setMessage(details)
+                .setNegativeButton("Cancel") { _, _ -> finish(false) }
+                .setPositiveButton(if (action == "call") "Place call" else "Send message") { _, _ ->
+                    finish(true)
+                }
+                .setOnCancelListener { finish(false) }
+                .create()
+            dialog.setOnDismissListener { finish(false) }
+            dialog.show()
+        }
     }
 
     @Command
