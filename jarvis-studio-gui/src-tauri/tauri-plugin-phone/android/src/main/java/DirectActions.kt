@@ -711,76 +711,40 @@ internal object DirectActions {
         }
     }
 
+    /**
+     * Distribution-safe SMS flow: JARVIS prepares the recipient and message in the
+     * user's messaging app. The user reviews and presses Send; JARVIS never sends SMS
+     * directly or requests the restricted SEND_SMS permission.
+     */
     private fun sms(act: Activity, name: String, number: String, text: String): JSObject {
         if (number.isBlank()) return res(false, "I don't have a phone number for $name.", "not_found")
-        if (!granted(act, android.Manifest.permission.SEND_SMS)) {
-            if (askOnce(act, android.Manifest.permission.SEND_SMS, 111)) {
-                return res(false, "I need permission to send texts. Allow SMS for JARVIS, then ask again.", "needs_permission")
-            }
-            // Still not granted (declined, or a restricted setting on this install): hand
-            // it to the Messages app with the text typed, and say that it isn't sent.
-            val compose = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)).putExtra("sms_body", text)
-            compose.resolveActivity(act.packageManager)?.packageName?.let { if (suspended(act, it)) return pausedApp("Messages") }
-            return if (open(act, compose)) res(false, "I opened Messages with your text to $name typed. Tap Send.", "typed_not_sent")
-            else res(false, "I'm not allowed to send texts, and no messaging app would take it.", "permission_denied")
+        val compose = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
+            .putExtra("sms_body", text)
+        compose.resolveActivity(act.packageManager)?.packageName?.let {
+            if (suspended(act, it)) return pausedApp("Messages")
         }
-        val sms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) act.getSystemService(SmsManager::class.java)
-            else @Suppress("DEPRECATION") SmsManager.getDefault()
-        val parts = sms.divideMessage(text)
-        val action = "com.jarvis.phone.SMS_SENT.${SystemClock.elapsedRealtimeNanos()}"
-        val latch = CountDownLatch(parts.size)
-        val failed = AtomicBoolean(false)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (resultCode != Activity.RESULT_OK) failed.set(true)
-                latch.countDown()
-            }
-        }
-        ContextCompat.registerReceiver(act, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
-        try {
-            val sent = ArrayList(parts.indices.map { i ->
-                PendingIntent.getBroadcast(
-                    act, i, Intent(action).setPackage(act.packageName),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,
-                )
-            })
-            sms.sendMultipartTextMessage(number, null, parts, sent, null)
-            // The radio's own verdict on every part — not "the call didn't throw".
-            val answered = latch.await(10, TimeUnit.SECONDS)
-            return when {
-                answered && !failed.get() -> res(true, "Text sent to $name.")
-                answered -> res(false, "The text to $name failed to send (no signal or SMS refused).", "not_sent")
-                else -> res(false, "The phone didn't confirm the text to $name went out.", "unverified")
-            }
-        } finally {
-            act.unregisterReceiver(receiver)
+        return if (open(act, compose)) {
+            res(false, "I opened Messages with your text to $name ready. Review it and tap Send.", "typed_not_sent")
+        } else {
+            res(false, "No messaging app would open this message. Nothing was sent.", "unsupported")
         }
     }
 
+    /**
+     * Distribution-safe call flow: always hand the number to the system dialer.
+     * The user must review and tap Call; JARVIS never places calls directly.
+     */
     private fun call(act: Activity, name: String, number: String): JSObject {
         if (number.isBlank()) return res(false, "I don't have a phone number for $name.", "not_found")
-        val tel = Uri.fromParts("tel", number, null)
-        // Android lets only the person start an emergency call: ACTION_CALL from an app is
-        // turned into the dialer with the number typed, and nothing rings. Saying "Calling"
-        // then would be false exactly when it matters most, so open the dialer and say so.
-        if (isEmergencyNumber(act, number)) {
-            return if (open(act, Intent(Intent.ACTION_DIAL, tel))) {
-                res(false, "I've opened the dialer with $number. Tap Call to connect: Android only lets you start an emergency call yourself.", "dial_only")
-            } else {
-                res(false, "No phone app would open $number. Dial it yourself now.", "unsupported")
-            }
+        val dial = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+        dial.resolveActivity(act.packageManager)?.packageName?.let {
+            if (suspended(act, it)) return pausedApp("The phone app")
         }
-        if (granted(act, android.Manifest.permission.CALL_PHONE)) {
-            return if (open(act, Intent(Intent.ACTION_CALL, tel))) res(true, "Calling $name.")
-            else res(false, "The phone app wouldn't start the call.")
+        return if (open(act, dial)) {
+            res(false, "I opened the dialer with $name's number. Review it and tap Call.", "dial_only")
+        } else {
+            res(false, "No phone app would open that number.", "unsupported")
         }
-        if (askOnce(act, android.Manifest.permission.CALL_PHONE, 112)) {
-            return res(false, "I need permission to place calls. Allow Phone for JARVIS, then ask again.", "needs_permission")
-        }
-        val dial = Intent(Intent.ACTION_DIAL, tel)
-        dial.resolveActivity(act.packageManager)?.packageName?.let { if (suspended(act, it)) return pausedApp("The phone app") }
-        return if (open(act, dial)) res(false, "I opened the dialer with $name's number. Tap Call.", "dial_only")
-        else res(false, "No phone app would take that number.", "unsupported")
     }
 
     /**
