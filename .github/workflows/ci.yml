@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, dev, jarvis-personal-edition, security/whatsapp-country-resolution, security/native-task-approval]
+    branches: [main, dev, jarvis-personal-edition, security/whatsapp-country-resolution, security/native-task-approval, security/user-mediated-communications]
   pull_request:
     branches: [main, dev]
 
