@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.SearchManager
 import android.content.BroadcastReceiver
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -39,7 +38,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 
 /**
@@ -678,117 +676,63 @@ internal object DirectActions {
     }
 
     /**
-     * WhatsApp's official click-to-chat link opens the chat with the text typed; the
-     * accessibility service presses Send. Sent = the message box emptied afterwards.
+     * User-mediated WhatsApp flow. The official click-to-chat link pre-fills the
+     * message, but JARVIS never presses Send; the user reviews and sends it in WhatsApp.
      */
     private fun whatsappChat(act: Activity, name: String, number: String, text: String): JSObject {
         val svc = JarvisAccessibilityService.instance
-        if (svc?.isDeviceLocked() == true) return res(false, "The phone is locked, so I can't send that.", "device_locked")
+        if (svc?.isDeviceLocked() == true) return res(false, "The phone is locked, so I can't open that chat.", "device_locked")
         val pkg = WHATSAPP.firstOrNull { installed(act, it) } ?: return res(false, "WhatsApp isn't installed.", "unsupported")
         if (suspended(act, pkg)) return pausedApp("WhatsApp")
         val digits = internationalDigits(act, number)
             ?: return res(false, "I couldn't turn $number into an international number for WhatsApp.", "bad_number")
-        val uri = Uri.parse("https://api.whatsapp.com/send?phone=$digits&text=${Uri.encode(text)}")
-        if (!open(act, Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))) return res(false, "WhatsApp wouldn't open.")
-        if (svc == null) {
-            return res(
-                false,
-                "I opened your WhatsApp chat with $name with the message typed. Tap Send (switch on JARVIS's accessibility service and I can send it myself).",
-                "typed_not_sent",
-            )
+        val url = WhatsAppLinkPolicy.chatUrl(digits, text)
+            ?: return res(false, "The WhatsApp recipient or message is invalid.", "bad_request")
+        if (!open(act, Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg))) {
+            return res(false, "WhatsApp wouldn't open. Nothing was sent.", "unsupported")
         }
-        val tapped = svc.clickInApp(pkg, "send", "Send", 6_000)
-        val sent = tapped && waitFor(2_000) {
-            // No box read (another window in front) proves nothing: only an emptied box is sent.
-            val box = svc.textInApp(pkg, "entry")
-            box != null && !box.contains(text.take(24))
-        }
-        runBlocking { NativeOperator.bringToFront(act) }
-        return when {
-            sent -> res(true, "Sent to $name on WhatsApp.")
-            tapped -> res(false, "I pressed Send, but couldn't confirm the message left. Check your chat with $name.", "unverified")
-            else -> res(false, "WhatsApp didn't show a Send button — $name may not be on WhatsApp. Nothing was sent.", "not_sent")
-        }
-    }
-
-    private fun sms(act: Activity, name: String, number: String, text: String): JSObject {
-        if (number.isBlank()) return res(false, "I don't have a phone number for $name.", "not_found")
-        if (!granted(act, android.Manifest.permission.SEND_SMS)) {
-            if (askOnce(act, android.Manifest.permission.SEND_SMS, 111)) {
-                return res(false, "I need permission to send texts. Allow SMS for JARVIS, then ask again.", "needs_permission")
-            }
-            // Still not granted (declined, or a restricted setting on this install): hand
-            // it to the Messages app with the text typed, and say that it isn't sent.
-            val compose = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)).putExtra("sms_body", text)
-            compose.resolveActivity(act.packageManager)?.packageName?.let { if (suspended(act, it)) return pausedApp("Messages") }
-            return if (open(act, compose)) res(false, "I opened Messages with your text to $name typed. Tap Send.", "typed_not_sent")
-            else res(false, "I'm not allowed to send texts, and no messaging app would take it.", "permission_denied")
-        }
-        val sms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) act.getSystemService(SmsManager::class.java)
-            else @Suppress("DEPRECATION") SmsManager.getDefault()
-        val parts = sms.divideMessage(text)
-        val action = "com.jarvis.phone.SMS_SENT.${SystemClock.elapsedRealtimeNanos()}"
-        val latch = CountDownLatch(parts.size)
-        val failed = AtomicBoolean(false)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (resultCode != Activity.RESULT_OK) failed.set(true)
-                latch.countDown()
-            }
-        }
-        ContextCompat.registerReceiver(act, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
-        try {
-            val sent = ArrayList(parts.indices.map { i ->
-                PendingIntent.getBroadcast(
-                    act, i, Intent(action).setPackage(act.packageName),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,
-                )
-            })
-            sms.sendMultipartTextMessage(number, null, parts, sent, null)
-            // The radio's own verdict on every part — not "the call didn't throw".
-            val answered = latch.await(10, TimeUnit.SECONDS)
-            return when {
-                answered && !failed.get() -> res(true, "Text sent to $name.")
-                answered -> res(false, "The text to $name failed to send (no signal or SMS refused).", "not_sent")
-                else -> res(false, "The phone didn't confirm the text to $name went out.", "unverified")
-            }
-        } finally {
-            act.unregisterReceiver(receiver)
-        }
-    }
-
-    private fun call(act: Activity, name: String, number: String): JSObject {
-        if (number.isBlank()) return res(false, "I don't have a phone number for $name.", "not_found")
-        val tel = Uri.fromParts("tel", number, null)
-        // Android lets only the person start an emergency call: ACTION_CALL from an app is
-        // turned into the dialer with the number typed, and nothing rings. Saying "Calling"
-        // then would be false exactly when it matters most, so open the dialer and say so.
-        if (isEmergencyNumber(act, number)) {
-            return if (open(act, Intent(Intent.ACTION_DIAL, tel))) {
-                res(false, "I've opened the dialer with $number. Tap Call to connect: Android only lets you start an emergency call yourself.", "dial_only")
-            } else {
-                res(false, "No phone app would open $number. Dial it yourself now.", "unsupported")
-            }
-        }
-        if (granted(act, android.Manifest.permission.CALL_PHONE)) {
-            return if (open(act, Intent(Intent.ACTION_CALL, tel))) res(true, "Calling $name.")
-            else res(false, "The phone app wouldn't start the call.")
-        }
-        if (askOnce(act, android.Manifest.permission.CALL_PHONE, 112)) {
-            return res(false, "I need permission to place calls. Allow Phone for JARVIS, then ask again.", "needs_permission")
-        }
-        val dial = Intent(Intent.ACTION_DIAL, tel)
-        dial.resolveActivity(act.packageManager)?.packageName?.let { if (suspended(act, it)) return pausedApp("The phone app") }
-        return if (open(act, dial)) res(false, "I opened the dialer with $name's number. Tap Call.", "dial_only")
-        else res(false, "No phone app would take that number.", "unsupported")
+        return res(false, "I opened your WhatsApp chat with $name and filled in the message. Review it and tap Send.", "typed_not_sent")
     }
 
     /**
-     * A WhatsApp voice/video call, in one step. WhatsApp writes a "voice call" and a
-     * "video call" row into Contacts for every WhatsApp contact (the rows Google
-     * Assistant's "call X on WhatsApp" uses); opening one starts the call. The row is
-     * matched to the approved number's WhatsApp id, so it can't ring someone else.
-     * Started = the phone's audio enters call mode, not "the intent didn't throw".
+     * Distribution-safe SMS flow: JARVIS prepares the recipient and message in the
+     * user's messaging app. The user reviews and presses Send; JARVIS never sends SMS
+     * directly or requests the restricted SEND_SMS permission.
+     */
+    private fun sms(act: Activity, name: String, number: String, text: String): JSObject {
+        if (number.isBlank()) return res(false, "I don't have a phone number for $name.", "not_found")
+        val compose = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
+            .putExtra("sms_body", text)
+        compose.resolveActivity(act.packageManager)?.packageName?.let {
+            if (suspended(act, it)) return pausedApp("Messages")
+        }
+        return if (open(act, compose)) {
+            res(false, "I opened Messages with your text to $name ready. Review it and tap Send.", "typed_not_sent")
+        } else {
+            res(false, "No messaging app would open this message. Nothing was sent.", "unsupported")
+        }
+    }
+
+    /**
+     * Distribution-safe call flow: always hand the number to the system dialer.
+     * The user must review and tap Call; JARVIS never places calls directly.
+     */
+    private fun call(act: Activity, name: String, number: String): JSObject {
+        if (number.isBlank()) return res(false, "I don't have a phone number for $name.", "not_found")
+        val dial = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+        dial.resolveActivity(act.packageManager)?.packageName?.let {
+            if (suspended(act, it)) return pausedApp("The phone app")
+        }
+        return if (open(act, dial)) {
+            res(false, "I opened the dialer with $name's number. Review it and tap Call.", "dial_only")
+        } else {
+            res(false, "No phone app would open that number.", "unsupported")
+        }
+    }
+
+    /**
+     * User-mediated WhatsApp call flow. Open the verified contact's chat only;
+     * the user chooses Voice call or Video call inside WhatsApp.
      */
     private fun whatsappCall(act: Activity, name: String, number: String, video: Boolean): JSObject {
         if (number.isBlank()) return res(false, "I don't have a phone number for $name.", "not_found")
@@ -796,56 +740,15 @@ internal object DirectActions {
         if (suspended(act, pkg)) return pausedApp("WhatsApp")
         val digits = internationalDigits(act, number)
             ?: return res(false, "I couldn't turn $number into an international number for WhatsApp.", "bad_number")
-        val mime = "vnd.android.cursor.item/vnd.com.whatsapp.${if (video) "video" else "voip"}.call"
-        val rowId = act.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.Data._ID),
-            "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.Data.DATA1} = ?",
-            arrayOf(mime, "$digits@s.whatsapp.net"),
-            null,
-        )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
-        val am = audio(act)
-        val kind = if (video) "video call" else "call"
-        // Every wait below stays inside the JS side's 15 s ceiling (PHONE_INVOKE_TIMEOUT_MS).
-        // JARVIS's own mic puts the phone in the same mode (seen in the audio log
-        // 2026-10-18), so only a change INTO call mode counts as the call starting.
-        val wasInCommunication = am.mode == AudioManager.MODE_IN_COMMUNICATION
-        val inCall = { ms: Long ->
-            !wasInCommunication && waitFor(ms) { am.mode == AudioManager.MODE_IN_COMMUNICATION }
-        }
-        if (rowId != null) {
-            val intent = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, rowId), mime)
-                .setPackage(pkg)
-            // WhatsApp guards this activity: live 2026-10-18 it was a "Permission Denial"
-            // for JARVIS (only privileged callers like the system assistant get in). A
-            // refused start falls through to the chat's own call button below.
-            if (open(act, intent)) {
-                return if (inCall(8_000)) res(true, "WhatsApp $kind to $name started.")
-                else res(false, "I asked WhatsApp to start a $kind to $name, but the call didn't start.", "unverified")
-            }
-        }
-        // Open the chat by the official link and press its call button.
         val svc = JarvisAccessibilityService.instance
-            ?: return res(false, "A WhatsApp $kind needs JARVIS's accessibility service switched on.", "accessibility_disabled")
-        if (svc.isDeviceLocked()) return res(false, "The phone is locked, so I can't start that call.", "device_locked")
-        if (!open(act, Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$digits")).setPackage(pkg))) {
-            return res(false, "WhatsApp wouldn't open.")
+        if (svc?.isDeviceLocked() == true) return res(false, "The phone is locked, so I can't open that chat.", "device_locked")
+        val url = WhatsAppLinkPolicy.chatUrl(digits)
+            ?: return res(false, "The WhatsApp recipient is invalid.", "bad_number")
+        if (!open(act, Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg))) {
+            return res(false, "WhatsApp wouldn't open.", "unsupported")
         }
-        val pressed = svc.clickInApp(pkg, "", if (video) "Video call" else "Voice call", 5_000)
-        if (pressed && !inCall(3_000)) {
-            // Some versions ask "Start voice call?" first.
-            svc.clickInApp(pkg, "android:id/button1", "", 1_500)
-        }
-        if (pressed && inCall(4_000)) {
-            return res(true, "WhatsApp $kind to $name started.")
-        }
-        runBlocking { NativeOperator.bringToFront(act) }
-        return if (pressed) {
-            res(false, "I pressed WhatsApp's $kind button, but the call didn't start.", "unverified")
-        } else {
-            res(false, "WhatsApp didn't show a $kind button for $name — they may not be on WhatsApp. No call was made.", "not_on_whatsapp")
-        }
+        val kind = if (video) "video call" else "voice call"
+        return res(false, "I opened $name's WhatsApp chat. Review the contact and tap the $kind button yourself.", "tap_to_call")
     }
 
     // ── Notifications ───────────────────────────────────────────────────────────
