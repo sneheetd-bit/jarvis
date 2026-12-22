@@ -576,7 +576,7 @@ internal object DirectActions {
                 "ambiguous",
             ).apply { put("names", JSONArray(pick.names)) }
             is DirectMatch.Pick.None -> {
-                // A WhatsApp group (or a chat not in Contacts) can still be answered from its notification.
+                // WhatsApp groups or chats not in Contacts need an explicit number; never bypass the visible draft via a notification reply.
                 if (app == "whatsapp" && notificationReplyTarget(app, who) != null) candidate(who, "", "notification", app)
                 else if (pick.closest.isNotEmpty()) res(
                     false,
