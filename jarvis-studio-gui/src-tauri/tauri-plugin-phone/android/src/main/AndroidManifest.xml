@@ -90,8 +90,9 @@
         </service>
 
         <!-- Notification access (JarvisNotificationListener.kt): read notifications on
-             request, and reply through a notification's own reply button so a WhatsApp
-             answer needs nothing on screen. Enabled by the user in Settings ▸
+             request and reply through supported apps' notification actions. WhatsApp
+             is explicitly excluded from notification replies so its messages always
+             open a visible draft for user review. Enabled by the user in Settings ▸
              Notification access; it cannot be granted programmatically. -->
         <service
             android:name="com.jarvis.phone.JarvisNotificationListener"
