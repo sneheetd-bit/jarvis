@@ -15,12 +15,13 @@ import androidx.core.app.NotificationManagerCompat
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Notification access: read what's showing, and reply through a notification's own
- * reply button — the one way a third-party app can answer a WhatsApp/Telegram message
- * with nothing opening on screen. Enabled by the user in Settings ▸ Notification
+ * Notification access: read what's showing and, for supported third-party apps,
+ * reply through a notification's own reply action. WhatsApp outgoing messages are
+ * deliberately excluded from this path: they must open a visible prefilled draft
+ * so the user can review and tap Send. Enabled by the user in Settings ▸ Notification
  * access (a restricted setting for sideloaded installs). Never posts or dismisses
  * arbitrary notifications; timer stop uses the Clock's own Cancel action.
- * WhatsAppInbox reads the WhatsApp ones as they arrive, for commands to JARVIS.
+ * WhatsAppInbox reads incoming WhatsApp notifications for commands to JARVIS.
  */
 class JarvisNotificationListener : NotificationListenerService() {
 
