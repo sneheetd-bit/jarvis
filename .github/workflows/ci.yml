@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, dev, jarvis-personal-edition, security/whatsapp-country-resolution, security/native-task-approval, security/user-mediated-communications]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, security/native-task-approval]
 
 defaults:
   run:
