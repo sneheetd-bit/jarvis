@@ -95,46 +95,21 @@ jobs:
           path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
-      - name: Audit merged Android manifest permissions
+      - name: Audit packaged Android APK permissions
         working-directory: jarvis-studio-gui/src-tauri/gen/android
         run: |
           set -euo pipefail
-          # AGP versions differ: some emit merged_manifest, others merged_manifests.
-          manifest="$(find app/build/intermediates -type f -name AndroidManifest.xml -path '*/debug/*' \
-            | grep -E '/merged_manifest(s)?/' | head -n 1 || true)"
-          if [ -z "$manifest" ]; then
-            echo "Could not locate the merged debug manifest. Available debug manifests:"
-            find app/build/intermediates -type f -name AndroidManifest.xml -path '*/debug/*' -print || true
+          apk="$(find app/build/outputs/apk -type f -name '*.apk' -path '*/debug/*' -print -quit)"
+          test -n "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -n "$aapt"
+          mkdir -p app/build/outputs/security-evidence
+          "$aapt" dump permissions "$apk" | tee app/build/outputs/security-evidence/permissions.txt
+          if grep -Eq 'android\.permission\.(SEND_SMS|RECEIVE_SMS|READ_SMS|CALL_PHONE)' app/build/outputs/security-evidence/permissions.txt; then
+            echo "Forbidden direct-send/call permission found in packaged APK."
             exit 1
           fi
-          mkdir -p app/build/outputs/security-evidence
-          cp "$manifest" app/build/outputs/security-evidence/merged-debug-manifest.xml
-          python3 - "$manifest" app/build/outputs/security-evidence/permissions.txt <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          manifest, report = sys.argv[1:]
-          android = "{http://schemas.android.com/apk/res/android}"
-          root = ET.parse(manifest).getroot()
-          tags = ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
-          permissions = sorted({
-              node.attrib.get(android + "name", "")
-              for tag in tags for node in root.findall(tag)
-              if node.attrib.get(android + "name")
-          })
-          forbidden = {
-              "android.permission.SEND_SMS",
-              "android.permission.RECEIVE_SMS",
-              "android.permission.READ_SMS",
-              "android.permission.CALL_PHONE",
-          }
-          violations = sorted(forbidden.intersection(permissions))
-          with open(report, "w", encoding="utf-8") as output:
-              output.write("\n".join(permissions) + "\n")
-          if violations:
-              raise SystemExit("Forbidden direct-send/call permissions in merged manifest: " + ", ".join(violations))
-          print("Merged manifest contains no direct SMS or call permissions.")
-          PY
+          echo "Packaged APK contains no direct SMS or call permissions."
       - name: Retain Android security evidence
         uses: actions/upload-artifact@v4
         with:
