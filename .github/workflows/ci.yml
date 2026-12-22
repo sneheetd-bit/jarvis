@@ -95,6 +95,49 @@ jobs:
           path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Audit merged Android manifest permissions
+        working-directory: jarvis-studio-gui/src-tauri/gen/android
+        run: |
+          set -euo pipefail
+          manifest="$(find app/build/intermediates/merged_manifest -path '*debug*' -name AndroidManifest.xml -print -quit)"
+          test -n "$manifest"
+          mkdir -p app/build/outputs/security-evidence
+          cp "$manifest" app/build/outputs/security-evidence/merged-debug-manifest.xml
+          python3 - "$manifest" app/build/outputs/security-evidence/permissions.txt <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          manifest, report = sys.argv[1:]
+          android = "{http://schemas.android.com/apk/res/android}"
+          root = ET.parse(manifest).getroot()
+          tags = ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
+          permissions = sorted({
+              node.attrib.get(android + "name", "")
+              for tag in tags for node in root.findall(tag)
+              if node.attrib.get(android + "name")
+          })
+          forbidden = {
+              "android.permission.SEND_SMS",
+              "android.permission.RECEIVE_SMS",
+              "android.permission.READ_SMS",
+              "android.permission.CALL_PHONE",
+          }
+          violations = sorted(forbidden.intersection(permissions))
+          with open(report, "w", encoding="utf-8") as output:
+              output.write("\\n".join(permissions) + "\\n")
+          if violations:
+              raise SystemExit("Forbidden direct-send/call permissions in merged manifest: " + ", ".join(violations))
+          print("Merged manifest contains no direct SMS or call permissions.")
+          PY
+      - name: Retain Android security evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-android-security-evidence
+          path: |
+            jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/security-evidence/merged-debug-manifest.xml
+            jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/security-evidence/permissions.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Kotlin regression tests
         working-directory: jarvis-studio-gui/src-tauri/gen/android
         run: ./gradlew :tauri-plugin-phone:testDebugUnitTest
