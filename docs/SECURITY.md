@@ -24,8 +24,7 @@ Paths below are relative to `jarvis-studio-gui/`. "Plugin" means
   blocks in a chat reply are previewed the same way, never in the app's WebView.
 - TeX math in replies is the one place the chat sets markup from model text: KaTeX's own
   output, with `trust` off (*Newer surfaces ▸ Math in replies*).
-- On a phone with no SIM, a WhatsApp message to a contact saved without a country code can
-  go to a number in the wrong country (N8).
+- WhatsApp messaging fails closed when Android cannot determine a telephony region: a no-SIM phone needs an explicitly international (+...) contact number. WhatsApp replies always open a visible draft for user review; notification RemoteInput is not used for WhatsApp.
 - No open finding is rated Critical or High. That is a judgement from reading code, not a
   test result.
 
@@ -62,17 +61,6 @@ goal, labels and resource ids. An icon-only or non-English "Send" or "Pay" contr
 rated R1. The goal list also lacks "text", "reply", "dm" and "forward", so "reply to Mom: on my
 way" starts as R1 and is caught only at the Send button, where the task suspends (no mid-task
 approval).
-
-### N8 — A WhatsApp number's country can come from the phone's language (Medium)
-
-`internationalDigits` (plugin `DirectActions.kt`) picks the country from the network, then the
-SIM, then the phone's locale. With no SIM (the test phone) and a locale whose region isn't
-the user's country (English (United States) is common in India), a contact saved without a
-country code becomes a valid number in the wrong country: the click-to-chat link opens that
-stranger's chat, Send is pressed, and the reply says it was sent. The approval shows the
-saved number, not the one dialled. Refusing locale-only numbers would break every send on a
-phone without a SIM; showing the E.164 number in the approval is the better fix (found
-2026-12-01, not fixed).
 
 ### M2 — Anyone in earshot can command JARVIS (Medium)
 
@@ -151,6 +139,8 @@ Deliberate decisions, kept here so they are not mistaken for oversights.
 
 ## Closed findings
 
+| N8 | WhatsApp number conversion could use the phone's locale and open a wrong-country chat | Closed on this branch: locale-only fallback removed; when network/SIM region is unavailable, an explicit international (+...) number is required and the action fails closed. |
+| N9 | WhatsApp could reply through notification RemoteInput without opening a reviewable draft | Closed on this branch: `CommActionPolicy` disables notification-reply routing for WhatsApp; messages must use the validated click-to-chat draft and the user taps Send. Other apps may retain notification replies. |
 | ID / topic | Was | Now |
 |---|---|---|
 | C1 | A remote client could approve its own PC permission prompt | Closed: remote messages are default-deny and `permission_response` is not allowed. A paired phone answers only task-bound `approval.response` challenges |
