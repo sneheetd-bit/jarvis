@@ -99,8 +99,14 @@ jobs:
         working-directory: jarvis-studio-gui/src-tauri/gen/android
         run: |
           set -euo pipefail
-          manifest="$(find app/build/intermediates/merged_manifest -path '*debug*' -name AndroidManifest.xml -print -quit)"
-          test -n "$manifest"
+          # AGP versions differ: some emit merged_manifest, others merged_manifests.
+          manifest="$(find app/build/intermediates -type f -name AndroidManifest.xml -path '*/debug/*' \
+            | grep -E '/merged_manifest(s)?/' | head -n 1 || true)"
+          if [ -z "$manifest" ]; then
+            echo "Could not locate the merged debug manifest. Available debug manifests:"
+            find app/build/intermediates -type f -name AndroidManifest.xml -path '*/debug/*' -print || true
+            exit 1
+          fi
           mkdir -p app/build/outputs/security-evidence
           cp "$manifest" app/build/outputs/security-evidence/merged-debug-manifest.xml
           python3 - "$manifest" app/build/outputs/security-evidence/permissions.txt <<'PY'
