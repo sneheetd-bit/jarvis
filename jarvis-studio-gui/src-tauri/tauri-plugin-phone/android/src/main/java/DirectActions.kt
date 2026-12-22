@@ -525,11 +525,11 @@ internal object DirectActions {
     }
 
     private fun notificationReplyTarget(app: String, person: String) =
-        JarvisNotificationListener.instance?.findReplyable(
-            if (app == "whatsapp") WHATSAPP.toSet() else emptySet(),
-            if (app == "whatsapp") "" else app,
-            person,
-        )
+        if (CommActionPolicy.usesNotificationReply(app)) {
+            JarvisNotificationListener.instance?.findReplyable(emptySet(), app, person)
+        } else {
+            null
+        }
 
     private fun resolve(act: Activity, to: String, app: String): JSObject {
         val who = to.trim()
