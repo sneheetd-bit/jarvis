@@ -3,9 +3,9 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, dev, jarvis-personal-edition, security/whatsapp-country-resolution, security/native-task-approval]
+    branches: [main, dev, jarvis-personal-edition, security/whatsapp-country-resolution, security/native-task-approval, security/user-mediated-communications]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, security/native-task-approval]
 
 defaults:
   run:
@@ -88,7 +88,29 @@ jobs:
         env:
           NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
         run: npx tauri android build --debug --apk --target aarch64
-      - name: Retain ARM64 testing APK
+      - name: Audit packaged Android APK permissions
+        working-directory: jarvis-studio-gui/src-tauri/gen/android
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk -type f -name '*.apk' -path '*/debug/*' -print -quit)"
+          test -n "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -n "$aapt"
+          mkdir -p app/build/outputs/security-evidence
+          "$aapt" dump permissions "$apk" | tee app/build/outputs/security-evidence/permissions.txt
+          if grep -Eq 'android\.permission\.(SEND_SMS|RECEIVE_SMS|READ_SMS|CALL_PHONE)' app/build/outputs/security-evidence/permissions.txt; then
+            echo "Forbidden direct-send/call permission found in packaged APK."
+            exit 1
+          fi
+          echo "Packaged APK contains no direct SMS or call permissions."
+      - name: Retain Android security evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-android-security-evidence
+          path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/security-evidence/permissions.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain ARM64 testing APK after permission audit
         uses: actions/upload-artifact@v4
         with:
           name: jarvis-arm64-debug-testing-apk

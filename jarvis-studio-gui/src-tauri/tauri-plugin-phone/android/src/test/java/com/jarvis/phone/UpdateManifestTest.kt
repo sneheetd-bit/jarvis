@@ -46,6 +46,16 @@ class UpdateManifestTest {
             assertThrows(IllegalArgumentException::class.java) { UpdateManifest.validate(manifest().put(change.first, change.second), "v2.5.6-rc.2", true) }
         }
     }
+    @Test fun updateDiscoveryAndReleaseAssetsArePinnedToThePersonalRepository() {
+        assertEquals("https://api.github.com/repos/sneheetd-bit/jarvis", UpdateManifest.API_REPO)
+        assertTrue(UpdateManifest.releaseUrl("https://github.com/sneheetd-bit/jarvis/releases/tag/v2.5.6"))
+        assertFalse(UpdateManifest.releaseUrl("https://github.com/AnaaySampat/jarvis/releases/tag/v2.5.6"))
+        assertFalse(UpdateManifest.assetUrl(
+            "https://github.com/AnaaySampat/jarvis/releases/download/v2.5.6/update.apk",
+            "v2.5.6",
+        ))
+    }
+
     @Test fun arbitraryHostsQueriesAndOtherReleasesAreRejected() {
         val path = "${UpdateManifest.REPO}/releases/download/v2.5.6-rc.2/update.apk"
         assertTrue(UpdateManifest.assetUrl(path, "v2.5.6-rc.2"))
