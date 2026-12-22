@@ -88,13 +88,6 @@ jobs:
         env:
           NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
         run: npx tauri android build --debug --apk --target aarch64
-      - name: Retain ARM64 testing APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: jarvis-arm64-debug-testing-apk
-          path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
-          retention-days: 7
       - name: Audit packaged Android APK permissions
         working-directory: jarvis-studio-gui/src-tauri/gen/android
         run: |
@@ -114,9 +107,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: jarvis-android-security-evidence
-          path: |
-            jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/security-evidence/merged-debug-manifest.xml
-            jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/security-evidence/permissions.txt
+          path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/security-evidence/permissions.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain ARM64 testing APK after permission audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-arm64-debug-testing-apk
+          path: jarvis-studio-gui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
       - name: Kotlin regression tests
